@@ -194,5 +194,5 @@ export function digestMarkdown(d, items) {
     lines.push(`url: ${s.url}  md_url: ${s.md_url || ''}`);
     if (s.summary) lines.push(`summary: ${s.summary}`);
   });
-  return lines.filter((l) => l !== null).join('\n');
+  return lines.filter((l) => l != null && l !== '').join('\n');
 }

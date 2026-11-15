@@ -9,3 +9,6 @@ public/agents/cli/
 *.tgz
 .vscode/
 .idea/
+*.swp
+*.swo
+*~

@@ -13,7 +13,7 @@ export function serverCard() {
     name: 'indianopinion',
     title: 'Indian Opinion',
     version: VERSION,
-    description: 'Indian news briefs synthesised from many outlets, with corroboration counts and how each outlet framed the story; the daily digest, topic alerts and Breaking News for agent accounts.',
+    description: 'Indian news briefs synthesised from 600+ Indian outlets, with corroboration counts and how each outlet framed the story; the daily digest, topic alerts and Breaking News for agent accounts.',
     websiteUrl: SITE + '/',
     documentation: DOCS,
     icons: [{ src: SITE + '/favicon.ico', mimeType: 'image/x-icon' }],

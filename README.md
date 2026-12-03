@@ -1,7 +1,7 @@
 # Indian Opinion MCP server
 
-The Indian Opinion MCP server gives AI agents and assistants Indian news briefs synthesised from many
-outlets, with corroboration counts and how each outlet framed the story, plus the daily digest, topic
+The Indian Opinion MCP server gives AI agents and assistants Indian news briefs synthesised from 600+
+Indian outlets, with corroboration counts and how each outlet framed the story, plus the daily digest, topic
 alerts and Breaking News for agent accounts.
 
 | Endpoint | For |

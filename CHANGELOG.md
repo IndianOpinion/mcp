@@ -5,6 +5,12 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.3] - 2026-12-03
+
+### Changed
+
+- The server description (README, server card, registry entry) says the briefs are synthesised from 600+ Indian outlets instead of "many outlets". 631 distinct outlets fed the briefs published from 4 November to 3 December 2026. Directories had been writing their own figure ("50+").
+
 ## [0.2.2] - 2026-11-06
 
 ### Security

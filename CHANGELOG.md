@@ -5,6 +5,12 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `npm run dev` starts from a clean checkout: `src/index.js` no longer exports the `INSTRUCTIONS` string (or `buildServer`), which workerd refused as an entrypoint ("Incorrect type for map entry 'INSTRUCTIONS'"). A test now checks that every named export of the entry module is a function (#17).
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

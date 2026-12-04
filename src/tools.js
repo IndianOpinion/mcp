@@ -243,11 +243,19 @@ export function registerTools(server, ctx) {
       items = page;
     }
     const list = items.map((b) => compactBrief(b, api));
-    const header = list.length
-      ? (state.q || state.c
-        ? `${list.length} brief${list.length === 1 ? '' : 's'}${state.q ? ` for "${state.q}"` : ''}${state.c ? ` in ${state.c}` : ''}.`
-        : `The ${list.length} latest brief${list.length === 1 ? '' : 's'} (no q or category given, so nothing was filtered; this is not a search result).`)
-      : `No published briefs matched${state.q ? ` "${state.q}"` : ''}${state.c ? ` in ${state.c}` : ''}. ${native ? 'Try fewer words or a wider window.' : 'This search covers the newest 100 briefs; try fewer words or a wider window.'}`;
+    // The header says which filters were applied. A date window is a filter too (#18), so the
+    // "nothing was filtered" line is only for a call with no q, category, since or until.
+    const plural = list.length === 1 ? '' : 's';
+    const textFilter = `${state.q ? ` for "${state.q}"` : ''}${state.c ? ` in ${state.c}` : ''}`;
+    const win = state.s && state.u ? `after ${state.s} and before ${state.u}` : state.s ? `after ${state.s}` : state.u ? `before ${state.u}` : '';
+    let header;
+    if (list.length && textFilter) header = `${list.length} brief${plural}${textFilter}${win ? `, published ${win}` : ''}.`;
+    else if (list.length && win) header = `The ${list.length} latest brief${plural} published ${win} (no q or category given, so only the date window was applied).`;
+    else if (list.length) header = `The ${list.length} latest brief${plural} (no q or category given, so nothing was filtered; this is not a search result).`;
+    else {
+      const what = textFilter ? `No published briefs matched${state.q ? ` "${state.q}"` : ''}${state.c ? ` in ${state.c}` : ''}${win ? `, published ${win}` : ''}.` : (win ? `No briefs were published ${win}.` : 'No published briefs matched.');
+      header = `${what} ${native ? 'Try fewer words or a wider window.' : 'This search covers the newest 100 briefs; try fewer words or a wider window.'}`;
+    }
     const text = briefListText(list, header) + (nextCursor ? `\n\nMore: call search_briefs with cursor "${nextCursor}".` : '') + '\nNext: get_brief for the full text of one.';
     return ok(text, { ok: true, count: list.length, items: list, next_cursor: nextCursor, truncated: !!nextCursor });
   }));

@@ -5,6 +5,12 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `search_briefs` refuses a window whose `until` is not later than `since` with a tool error that names both values, instead of answering an empty result that reads like "no news matched". No REST call is made for it (#20).
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

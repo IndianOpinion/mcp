@@ -201,6 +201,8 @@ export function registerTools(server, ctx) {
       } else state = d;
     }
     for (const k of ['s', 'u']) if (state[k] && Number.isNaN(Date.parse(state[k]))) return fail(`${k === 's' ? 'since' : 'until'} must be an ISO 8601 time such as 2026-10-02T00:00:00Z; you sent "${state[k]}".`);
+    // An empty or inverted window can match nothing; say so rather than answer "no briefs" (#20).
+    if (state.s && state.u && Date.parse(state.u) <= Date.parse(state.s)) return fail(`until must be later than since; you sent since "${state.s}" and until "${state.u}". Swap them or widen the window.`);
     const filtering = !!(state.q || state.c || state.u);
     // Since 17 October 2026 the REST route takes q, category, until and cursor itself and
     // answers next_cursor, so ask for one page of the size wanted. An origin without that support

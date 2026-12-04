@@ -72,6 +72,18 @@ export function framingText(counts) {
   return e.length ? e.map(([k, v]) => `${k} ${v}`).join(', ') : 'none recorded';
 }
 
+/**
+ * The outlet count and the framing tally, labelled so they cannot be read as one number
+ * (#26). Corroboration counts the independent outlets that reported the story; the tally
+ * counts every source with a framing label, which can include an outlet that is not
+ * counted as independent. "corroboration: 2 outlets | framing across 3 sources: ..."
+ */
+export function countsText(outletsCount, framing) {
+  const corr = `corroboration: ${outletsCount ?? '?'} outlet${outletsCount === 1 ? '' : 's'}`;
+  const n = Object.values(framing || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+  return n ? `${corr} | framing across ${n} source${n === 1 ? '' : 's'}: ${framingText(framing)}` : `${corr} | framing: none recorded`;
+}
+
 /** A brief record from /io/v1/brief or /briefs, reduced for a list. */
 export function compactBrief(b, api) {
   const id = b.id ?? b.post_id;
@@ -93,7 +105,7 @@ export function briefListText(items, header) {
   const lines = [header];
   items.forEach((b, i) => {
     lines.push(`\n${i + 1}. ${b.title}`);
-    lines.push(`${b.category || 'Uncategorised'} | ${b.published || ''} | outlets: ${b.outlets_count ?? '?'} | framing: ${framingText(b.framing)}`);
+    lines.push(`${b.category || 'Uncategorised'} | ${b.published || ''} | ${countsText(b.outlets_count, b.framing)}`);
     lines.push(`url: ${b.url}  md_url: ${b.md_url || 'n/a'}  json_url: ${b.json_url}`);
     if (b.summary) lines.push(`summary: ${b.summary}`);
   });
@@ -120,7 +132,7 @@ export function digestMarkdown(d, items) {
   const lines = [`# Indian Opinion digest ${d.date}`, '', d.lead ? `Lead: ${d.lead}` : '', `stories: ${(d.stories || []).length}`, `web: ${d.web_url || ''}`];
   (items || d.stories || []).forEach((s, i) => {
     lines.push('', `${i + 1}. ${s.title}`);
-    lines.push(`category: ${s.category || ''} | outlets: ${s.outlets_count ?? '?'} | framing: ${framingText(s.framing_labels)}`);
+    lines.push(`category: ${s.category || ''} | ${countsText(s.outlets_count, s.framing_labels)}`);
     lines.push(`url: ${s.url}  md_url: ${s.md_url || ''}`);
     if (s.summary) lines.push(`summary: ${s.summary}`);
   });

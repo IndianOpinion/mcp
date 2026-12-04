@@ -5,6 +5,12 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- The `explain_framing_gap` prompt sends a story given as an indianopinion.org URL or a post id straight to `get_brief`, which takes either, instead of a keyword search that never matches a URL. Words still search first, now with a fallback line, and the `story` argument says it accepts a URL or id (#21).
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

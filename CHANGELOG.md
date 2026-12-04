@@ -5,6 +5,12 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `search_briefs` with only `since` or `until` no longer says "nothing was filtered": the header names the window ("The 3 latest briefs published after ... (no q or category given, so only the date window was applied)"), a text or category search names the window too, and an empty window says no briefs were published in it. The #16 disclaimer stays for a call with no filter at all (#18).
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

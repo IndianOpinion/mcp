@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { ApiError } from './client.js';
 import {
-  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown,
+  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, digestMarkdown, countsText,
 } from './render.js';
 
 export const LIMIT_DEFAULT = 10;
@@ -289,7 +289,7 @@ export function registerTools(server, ctx) {
       published: b.published, category: b.section, outlets_count: b.corroboration ?? (b.sources || []).length,
       framing: framingCounts(b.stances), cite: b.citation_anchor || b.url, license: b.license || null,
     };
-    const lines = [`# ${b.title}`, `${b.section || ''} | ${b.published || ''} | ${rec.outlets_count} outlets | framing: ${framingText(rec.framing)}`, `url: ${b.url}`, `md_url: ${rec.md_url || 'n/a'}`, `cite: ${rec.cite}`];
+    const lines = [`# ${b.title}`, `${b.section || ''} | ${b.published || ''} | ${countsText(rec.outlets_count, rec.framing)}`, `url: ${b.url}`, `md_url: ${rec.md_url || 'n/a'}`, `cite: ${rec.cite}`];
     if (include.includes('brief')) { rec.brief = b.brief || ''; lines.push('', '## Brief', '<article-data>', rec.brief, '</article-data>'); }
     if (include.includes('analysis')) { rec.analysis = b.analysis || ''; lines.push('', '## Indian Opinion analysis', '<article-data>', rec.analysis || '(none)', '</article-data>'); }
     if (include.includes('coverage')) {

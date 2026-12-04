@@ -5,6 +5,12 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Brief headers label their two numbers: "corroboration: 2 outlets | framing across 3 sources: ..." instead of "2 outlets | framing: ...". Corroboration counts independent outlets and the tally counts every source with a framing label, so they differ when an outlet is not counted as independent, and the old wording read as a contradiction. Same wording in `get_brief`, `search_briefs`, `get_digest` and the digest resource (#26).
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

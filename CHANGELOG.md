@@ -5,6 +5,12 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- The "Next:" line of `list_topics` and `follow_topic` names the `follow_topic` and `unfollow_topic` tools instead of "POST follow", "POST follow_suggestion" and "DELETE unfollow", which were neither tools nor REST routes. The rel-to-tool map is now one table shared by the text line and `structuredContent.next`, which also gives the text line the `start` rel it lacked (#25).
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

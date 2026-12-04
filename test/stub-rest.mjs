@@ -210,7 +210,9 @@ export async function startStub({ agentLive = true, briefsNative = false, briefs
     if (route === '/topics' && req.method === 'GET') {
       return send(200, { ok: true, following: state.topics,
         suggested: [{ key: 't88', topic_id: 88, name: 'Supreme Court of India', section: 'governance', stories_7d: 31 }, { key: 'g1045', topic_id: null, name: 'ISRO', section: 'science', stories_7d: 9 }],
-        limits: { max_topics: 25, new_topics_per_day: 5 }, quiet_hours: 'off', next: [], docs });
+        limits: { max_topics: 25, new_topics_per_day: 5 }, quiet_hours: 'off',
+        // The rels the live route answers (#25); there is no REST route by these names.
+        next: [{ rel: 'follow', method: 'POST', href: `${B}/follow` }, { rel: 'follow_suggestion', method: 'POST', href: `${B}/follow_suggestion` }], docs });
     }
     if (route === '/topics' && req.method === 'POST') {
       if (json?.text && /^metro$/i.test(json.text)) {
@@ -221,7 +223,7 @@ export async function startStub({ agentLive = true, briefsNative = false, briefs
       if (existing) return send(200, { ok: true, created: false, subscription: existing, docs, next: [] });
       const sub = { topic_id: id, name: json?.text || 'Supreme Court of India', tier: json?.tier || 'daily', state: 'active', since: '2026-10-02T22:00:00Z' };
       state.topics.push(sub);
-      return send(201, { ok: true, created: true, subscription: sub, docs, next: [{ rel: 'topics', method: 'GET', href: `${B}/topics` }] });
+      return send(201, { ok: true, created: true, subscription: sub, docs, next: [{ rel: 'topics', method: 'GET', href: `${B}/topics` }, { rel: 'unfollow', method: 'DELETE', href: `${B}/unfollow` }] });
     }
     m = route.match(/^\/topics\/(\d+)$/);
     if (m && req.method === 'DELETE') {

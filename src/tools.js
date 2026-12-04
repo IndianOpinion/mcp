@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { ApiError } from './client.js';
 import {
-  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown,
+  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown, REL_TO_TOOL,
 } from './render.js';
 
 export const LIMIT_DEFAULT = 10;
@@ -137,8 +137,7 @@ export function mcpWording(m) {
 /** A REST `next` list as tool names, for structuredContent over MCP (#13). */
 export function toolNext(next) {
   if (!Array.isArray(next)) return [];
-  const map = { verify: 'signup_verify', start: 'signup_start', me: 'get_account', account: 'get_account', preferences: 'update_preferences', topics: 'list_topics', digest: 'get_digest', breaking: 'list_breaking', articles: 'search_briefs', unsubscribe: 'unsubscribe', 'browser-link': 'create_browser_link' };
-  return next.filter((n) => n && n.rel).map((n) => (map[n.rel] ? { rel: n.rel, tool: map[n.rel] } : { rel: n.rel, method: n.method || 'GET', href: n.href }));
+  return next.filter((n) => n && n.rel).map((n) => (REL_TO_TOOL[n.rel] ? { rel: n.rel, tool: REL_TO_TOOL[n.rel] } : { rel: n.rel, method: n.method || 'GET', href: n.href }));
 }
 
 /** The origin's /briefs cursor for "after this item", or null when the item has no usable time. */

@@ -1,9 +1,14 @@
 // Small formatting helpers shared by tools, resources and prompts. Text is
 // compact Markdown for the model; the full record goes in structuredContent.
 
-const REL_TO_TOOL = {
-  verify: 'signup_verify', me: 'get_account', account: 'get_account', preferences: 'update_preferences',
-  topics: 'list_topics', digest: 'get_digest', breaking: 'list_breaking', articles: 'search_briefs',
+// The REST API's `next` rels, as the MCP tool that does the same step. One map for
+// the "Next:" text line and for structuredContent.next (toolNext in tools.js), so
+// the two cannot drift. A rel missing here is printed as "METHOD rel", which over
+// MCP names nothing an agent can call (#13, #25).
+export const REL_TO_TOOL = {
+  start: 'signup_start', verify: 'signup_verify', me: 'get_account', account: 'get_account', preferences: 'update_preferences',
+  topics: 'list_topics', follow: 'follow_topic', follow_suggestion: 'follow_topic', unfollow: 'unfollow_topic',
+  digest: 'get_digest', breaking: 'list_breaking', articles: 'search_briefs',
   unsubscribe: 'unsubscribe', 'browser-link': 'create_browser_link',
 };
 

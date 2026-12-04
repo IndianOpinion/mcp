@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { ApiError } from './client.js';
 import {
-  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown,
+  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown, sourceLine,
 } from './render.js';
 
 export const LIMIT_DEFAULT = 10;
@@ -17,8 +17,10 @@ const ann = (title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint
 
 // Output schemas: the structuredContent of a successful call (error results carry
 // isError and are not validated). Fields the Worker builds itself are required;
-// fields passed through from the REST API are listed as optional, and every object
-// stays open (looseObject) so a new API field never breaks a client.
+// fields passed through from the REST API are listed as optional, nested ones
+// included, and every object stays open (looseObject) so a new API field never
+// breaks a client. A required field the API leaves out turns a good answer into
+// an output validation error for the caller (#27).
 const str = z.string();
 const strN = z.string().nullable();
 const num = z.number();
@@ -29,13 +31,16 @@ const briefItem = z.looseObject({
   outlets_count: num.nullable(), framing, summary: str,
 });
 const prefsSchema = z.looseObject({
-  digest: z.looseObject({ on: z.boolean(), hour_local: num, tz: str, format: str }).optional(),
-  breaking: z.looseObject({ on: z.boolean(), threshold: num, composite: str, max_per_day: num }).optional(),
+  digest: z.looseObject({ on: z.boolean().optional(), hour_local: num.optional(), tz: str.optional(), format: str.optional() }).optional(),
+  breaking: z.looseObject({ on: z.boolean().optional(), threshold: num.optional(), composite: str.optional(), max_per_day: num.optional() }).optional(),
   nudges: z.boolean().optional(),
 });
 const topicSchema = z.looseObject({ topic_id: num.nullable().optional(), name: str.optional(), tier: str.optional(), state: str.optional() });
+// A source of a brief or an event. The public brief route gives outlet and url;
+// /agent/breaking/{id} gives outlet and headline, with no url (#27).
+const sourceSchema = z.looseObject({ outlet: str.optional(), headline: str.optional(), url: str.optional() });
 const eventSchema = z.looseObject({
-  event_id: num, post_id: num.optional(), headline: str, url: strN.optional(), md_url: strN.optional(), json_url: str.optional(),
+  event_id: num.optional(), post_id: num.optional(), headline: str.optional(), url: strN.optional(), md_url: strN.optional(), json_url: str.optional(),
   decided_at: strN.optional(), scores: z.looseObject({}).nullable().optional(), composites: z.looseObject({}).nullable().optional(),
   your_score: num.nullable().optional(), would_send: z.boolean().optional(), delivery: z.looseObject({ status: str }).nullable().optional(),
 });
@@ -45,36 +50,36 @@ export const OUTPUT_SCHEMAS = {
     ok: z.literal(true), post_id: num, title: str, url: str, md_url: strN, json_url: str, published: strN.optional(), category: strN.optional(),
     outlets_count: num.nullable(), framing, cite: str, license: strN, brief: str.optional(), analysis: str.optional(),
     coverage: z.array(z.looseObject({ outlet: str, framing: strN.optional(), note: strN.optional() })).optional(),
-    sources: z.array(z.looseObject({ outlet: str, url: str })).optional(),
+    sources: z.array(sourceSchema).optional(),
   }),
   signup_start: z.looseObject({ ok: z.boolean().optional(), sent_to_masked: str.optional(), expires_in: num.optional(), resend_after: num.optional(), max_attempts: num.optional(), next }),
   signup_verify: z.looseObject({
-    ok: z.boolean().optional(), token: str, token_id: str.optional(), token_type: str.optional(),
-    account: z.looseObject({ id: num, kind: str, email_masked: str.optional(), new_account: z.boolean().optional() }).optional(),
+    ok: z.boolean().optional(), token: str.optional(), token_id: str.optional(), token_type: str.optional(),
+    account: z.looseObject({ id: num.optional(), kind: str.optional(), email_masked: str.optional(), new_account: z.boolean().optional() }).optional(),
     browser_url: strN.optional(), preferences: prefsSchema.optional(), next,
   }),
   get_account: z.looseObject({
-    ok: z.boolean().optional(), account: z.looseObject({ id: num, kind: str, email_masked: str.optional() }).optional(),
+    ok: z.boolean().optional(), account: z.looseObject({ id: num.optional(), kind: str.optional(), email_masked: str.optional() }).optional(),
     preferences: prefsSchema.optional(), topics_followed: num.optional(), breaking_today: z.looseObject({ sent_last_24h: num.optional() }).optional(), next,
   }),
   update_preferences: z.looseObject({ ok: z.boolean().optional(), preferences: prefsSchema.optional(), next }),
   list_topics: z.looseObject({ ok: z.boolean().optional(), following: z.array(topicSchema).optional(), suggested: z.array(z.looseObject({ key: str.optional(), name: str.optional() })), next }),
   follow_topic: z.looseObject({
-    ok: z.boolean(), created: z.boolean().optional(), subscription: topicSchema.optional(),
-    ambiguous: z.boolean().optional(), options: z.array(z.looseObject({ key: str, name: str })).optional(), next,
+    ok: z.boolean().optional(), created: z.boolean().optional(), subscription: topicSchema.optional(),
+    ambiguous: z.boolean().optional(), options: z.array(z.looseObject({ key: str.optional(), name: str.optional() })).optional(), next,
   }),
   unfollow_topic: z.looseObject({ ok: z.boolean().optional(), removed: z.boolean().optional(), next }),
   get_digest: z.looseObject({
-    ok: z.boolean().optional(), date: str.optional(), stories: z.array(z.looseObject({ post_id: num.optional(), title: str, url: str.optional() })),
+    ok: z.boolean().optional(), date: str.optional(), stories: z.array(z.looseObject({ post_id: num.optional(), title: str.optional(), url: str.optional() })),
     total_stories: num, truncated: z.boolean(), next,
   }),
   list_breaking: z.looseObject({
-    ok: z.boolean().optional(), rule: z.looseObject({}).optional(), window: z.looseObject({ from: str, to: str }).optional(), window_total: num.optional(),
+    ok: z.boolean().optional(), rule: z.looseObject({}).optional(), window: z.looseObject({ from: str.optional(), to: str.optional() }).optional(), window_total: num.optional(),
     summary: z.looseObject({}).optional(), events: z.array(eventSchema), total_events: num, truncated: z.boolean().optional(), next_cursor: strN.optional(), next,
   }),
-  get_breaking_event: eventSchema.extend({ ok: z.boolean().optional(), brief: str.optional(), sources: z.array(z.looseObject({ outlet: str, url: str })).optional(), next }),
+  get_breaking_event: eventSchema.extend({ ok: z.boolean().optional(), brief: str.optional(), sources: z.array(sourceSchema).optional(), next }),
   unsubscribe: z.looseObject({ ok: z.boolean().optional(), stopped: z.array(str).optional(), preferences: prefsSchema.optional(), next }),
-  create_browser_link: z.looseObject({ ok: z.boolean().optional(), browser_url: str, expires_in: num.optional(), next }),
+  create_browser_link: z.looseObject({ ok: z.boolean().optional(), browser_url: str.optional(), expires_in: num.optional(), next }),
   close_account: z.looseObject({
     ok: z.boolean().optional(), closed: z.literal(true), deleted: z.literal(false), already_closed: z.boolean().optional(),
     stopped: z.array(str).optional(), tokens_revoked: num.optional(), retention: str, next,
@@ -298,7 +303,7 @@ export function registerTools(server, ctx) {
     }
     if (include.includes('sources')) {
       rec.sources = (b.sources || []).map((s) => ({ outlet: s.outlet, url: s.url }));
-      lines.push('', '## Sources', ...rec.sources.map((s) => `- ${s.outlet} <${s.url}>`));
+      lines.push('', '## Sources', ...rec.sources.map(sourceLine));
     }
     lines.push('', 'How to cite: the outlet for a primary claim, Indian Opinion for the synthesis.');
     return ok(lines.join('\n'), rec);
@@ -524,7 +529,9 @@ export function registerTools(server, ctx) {
       `scores: breaking=${sc.breaking} new_event=${sc.new_event} high_stakes=${sc.high_stakes} confirmed=${sc.confirmed}`,
       `composites: min=${c.min} mean=${c.mean} geo=${c.geo} breaking=${c.breaking}; your score ${r.your_score}, ${r.would_send ? 'your rule sends it' : 'your rule does not send it'}; delivery ${r.delivery ? r.delivery.status : 'none'}`,
       r.brief ? `\n<article-data>\n${summary(r.brief, 800)}\n</article-data>` : '',
-      ...(r.sources || []).map((s) => `- ${s.outlet} <${s.url}>`),
+      // Source headlines are the outlets' own text, so they sit in an article-data block too.
+      r.sources && r.sources.length ? ['\nSources:', '<article-data>', ...r.sources.map(sourceLine), '</article-data>'].join('\n') : '',
+      r.sources && r.sources.length && !r.sources.some((s) => s && s.url) && r.post_id ? `For the source links, call get_brief with id_or_url "${r.post_id}" and include ["sources"].` : '',
     ].filter(Boolean).join('\n');
     return ok(text + nextLine(r.next), r);
   }));

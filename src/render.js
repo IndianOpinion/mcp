@@ -89,6 +89,12 @@ export function compactBrief(b, api) {
   };
 }
 
+/** One source as a list line: the outlet, then its headline and link when the API gives them (#27). */
+export function sourceLine(s) {
+  const src = s || {};
+  return `- ${src.outlet || 'unnamed outlet'}${src.headline ? `: ${src.headline}` : ''}${src.url ? ` <${src.url}>` : ''}`;
+}
+
 export function briefListText(items, header) {
   const lines = [header];
   items.forEach((b, i) => {

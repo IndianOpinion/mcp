@@ -5,6 +5,14 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `get_breaking_event` no longer fails output validation for every event with sources. Its `outputSchema` required `sources[].url`, but the REST route gives each source as outlet and headline only. Sources are now `{outlet, headline, url}` with every field optional, the text lists each outlet with its headline (inside an `<article-data>` block, as outlet text) and points to `get_brief` for the links, and the test stub answers the real shape (#27).
+- Output schemas follow their own rule that fields passed through from the REST API are optional, nested ones included: `event_id` and `headline` of a Breaking News event, `token` and `account.id`/`kind` of `signup_verify`, `account.id`/`kind` of `get_account`, the digest and Breaking News preference fields, `ok` and `options[].key`/`name` of `follow_topic`, `stories[].title` of `get_digest`, `window.from`/`to` of `list_breaking`, `browser_url` of `create_browser_link` and `sources[].url` of `get_brief` (#27).
+- OpenAPI: `BreakingEvent.sources` items are described as `{outlet, headline}`.
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

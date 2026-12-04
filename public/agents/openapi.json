@@ -2418,8 +2418,17 @@
      },
      "sources": {
       "type": "array",
+      "description": "The outlets behind the event, each with its own headline. There is no per-source link; the brief's sources (GET /brief/{id}) carry the links.",
       "items": {
-       "type": "object"
+       "type": "object",
+       "properties": {
+        "outlet": {
+         "type": "string"
+        },
+        "headline": {
+         "type": "string"
+        }
+       }
       }
      }
     }

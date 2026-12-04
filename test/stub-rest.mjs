@@ -250,10 +250,11 @@ export async function startStub({ agentLive = true, briefsNative = false, briefs
         window_total: all.length, summary: { candidates: evs.length, would_send: evs.filter((e) => e.would_send).length, sent: evs.filter((e) => e.delivery).length, covers: 'this page' },
         limit: lim, truncated: more, next_cursor: more ? 'brk-c2' : null, events: evs, next: [], docs });
     }
+    // The live route gives each source as outlet and headline only, with no url (#27).
     m = route.match(/^\/breaking\/(\d+)$/);
     if (m && req.method === 'GET') {
       if (m[1] !== '5531') return err(404, 'not_found', `No breaking event ${m[1]}.`);
-      return send(200, { ok: true, ...event(site), brief: 'Two sentence brief.', sources: [{ url: 'https://www.thehindu.com/a', outlet: 'thehindu.com' }], docs, next: [] });
+      return send(200, { ok: true, ...event(site), brief: 'Two sentence brief.', sources: [{ outlet: 'thehindu.com', headline: 'BSF reports incident on the Punjab border' }, { outlet: 'ndtv.com', headline: 'Border incident in Punjab, says BSF' }], docs, next: [] });
     }
     if (route === '/articles' && req.method === 'GET') {
       return send(200, { ok: true, count: BRIEFS.length, items: BRIEFS, next_since: '2026-10-02T09:15:00Z', docs, next: [] });

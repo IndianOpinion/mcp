@@ -5,6 +5,13 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `public/agents/skill/SKILL.md` (served at `/agents/skill/SKILL.md`) is the CLI 0.2.2 skill file again. The committed copy predated CLI 0.2.1: it said `topics unfollow <topic_id>` (0.2.2 also takes a name), left out `account close` and `unsubscribe --what all`, and said verifying subscribes only to the digest.
+- Drift can no longer go unseen: `npm run check:skill` compares the committed copy with the CLI checkout's `skill/SKILL.md` and writes nothing, and the parked CI workflow runs it before `npm run build:cli` (which overwrites the copy) and checks out the latest CLI release instead of the CLI's main branch.
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

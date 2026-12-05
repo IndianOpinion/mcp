@@ -133,7 +133,9 @@ npm test                              # Worker module in Node against a local RE
 
 To serve the CLI files under `/agents/cli/` as well, clone
 [IndianOpinion/cli](https://github.com/IndianOpinion/cli) next to this checkout as `../cli` (or set
-`IO_CLI_DIR`) and run `npm run build:cli`; the tests then also check those files.
+`IO_CLI_DIR`) and run `npm run build:cli`; the tests then also check those files. The build also
+rewrites the committed `public/agents/skill/SKILL.md`; `npm run check:skill` (run in CI before the
+build, against the latest CLI release) fails when that copy no longer matches the CLI's.
 
 To run the Worker on your own Cloudflare account, copy `wrangler.example.toml` to `wrangler.toml`,
 fill in your account id and KV namespace id, and use `npm run dev`. `discovery/` holds the

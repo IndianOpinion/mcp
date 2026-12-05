@@ -17,10 +17,11 @@ const ann = (title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint
 
 // Output schemas: the structuredContent of a successful call (error results carry
 // isError and are not validated). Fields the Worker builds itself are required;
-// fields passed through from the REST API are listed as optional, nested ones
-// included, and every object stays open (looseObject) so a new API field never
-// breaks a client. A required field the API leaves out turns a good answer into
-// an output validation error for the caller (#27).
+// fields passed through from the REST API are listed as optional, and every object
+// stays open (looseObject) so a new API field never breaks a client. A field this
+// Worker's own text depends on (a token, a link, an event id) stays required: when
+// the API leaves it out, wrap() answers with a clear error naming the field instead
+// of a successful call that prints "undefined" (#27).
 const str = z.string();
 const strN = z.string().nullable();
 const num = z.number();
@@ -31,16 +32,18 @@ const briefItem = z.looseObject({
   outlets_count: num.nullable(), framing, summary: str,
 });
 const prefsSchema = z.looseObject({
-  digest: z.looseObject({ on: z.boolean().optional(), hour_local: num.optional(), tz: str.optional(), format: str.optional() }).optional(),
-  breaking: z.looseObject({ on: z.boolean().optional(), threshold: num.optional(), composite: str.optional(), max_per_day: num.optional() }).optional(),
+  digest: z.looseObject({ on: z.boolean(), hour_local: num, tz: str, format: str }).optional(),
+  breaking: z.looseObject({ on: z.boolean(), threshold: num, composite: str, max_per_day: num }).optional(),
   nudges: z.boolean().optional(),
 });
 const topicSchema = z.looseObject({ topic_id: num.nullable().optional(), name: str.optional(), tier: str.optional(), state: str.optional() });
 // A source of a brief or an event. The public brief route gives outlet and url;
 // /agent/breaking/{id} gives outlet and headline, with no url (#27).
-const sourceSchema = z.looseObject({ outlet: str.optional(), headline: str.optional(), url: str.optional() });
+// PHP sends a missing value as null as easily as it leaves it out, so each field takes
+// null too; sourceLine() prints only the parts that are there.
+const sourceSchema = z.looseObject({ outlet: strN.optional(), headline: strN.optional(), url: strN.optional() });
 const eventSchema = z.looseObject({
-  event_id: num.optional(), post_id: num.optional(), headline: str.optional(), url: strN.optional(), md_url: strN.optional(), json_url: str.optional(),
+  event_id: num, post_id: num.optional(), headline: str, url: strN.optional(), md_url: strN.optional(), json_url: str.optional(),
   decided_at: strN.optional(), scores: z.looseObject({}).nullable().optional(), composites: z.looseObject({}).nullable().optional(),
   your_score: num.nullable().optional(), would_send: z.boolean().optional(), delivery: z.looseObject({ status: str }).nullable().optional(),
 });
@@ -54,32 +57,32 @@ export const OUTPUT_SCHEMAS = {
   }),
   signup_start: z.looseObject({ ok: z.boolean().optional(), sent_to_masked: str.optional(), expires_in: num.optional(), resend_after: num.optional(), max_attempts: num.optional(), next }),
   signup_verify: z.looseObject({
-    ok: z.boolean().optional(), token: str.optional(), token_id: str.optional(), token_type: str.optional(),
-    account: z.looseObject({ id: num.optional(), kind: str.optional(), email_masked: str.optional(), new_account: z.boolean().optional() }).optional(),
+    ok: z.boolean().optional(), token: str, token_id: str.optional(), token_type: str.optional(),
+    account: z.looseObject({ id: num, kind: str, email_masked: str.optional(), new_account: z.boolean().optional() }).optional(),
     browser_url: strN.optional(), preferences: prefsSchema.optional(), next,
   }),
   get_account: z.looseObject({
-    ok: z.boolean().optional(), account: z.looseObject({ id: num.optional(), kind: str.optional(), email_masked: str.optional() }).optional(),
+    ok: z.boolean().optional(), account: z.looseObject({ id: num, kind: str, email_masked: str.optional() }).optional(),
     preferences: prefsSchema.optional(), topics_followed: num.optional(), breaking_today: z.looseObject({ sent_last_24h: num.optional() }).optional(), next,
   }),
   update_preferences: z.looseObject({ ok: z.boolean().optional(), preferences: prefsSchema.optional(), next }),
   list_topics: z.looseObject({ ok: z.boolean().optional(), following: z.array(topicSchema).optional(), suggested: z.array(z.looseObject({ key: str.optional(), name: str.optional() })), next }),
   follow_topic: z.looseObject({
-    ok: z.boolean().optional(), created: z.boolean().optional(), subscription: topicSchema.optional(),
-    ambiguous: z.boolean().optional(), options: z.array(z.looseObject({ key: str.optional(), name: str.optional() })).optional(), next,
+    ok: z.boolean(), created: z.boolean().optional(), subscription: topicSchema.optional(),
+    ambiguous: z.boolean().optional(), options: z.array(z.looseObject({ key: str, name: str })).optional(), next,
   }),
   unfollow_topic: z.looseObject({ ok: z.boolean().optional(), removed: z.boolean().optional(), next }),
   get_digest: z.looseObject({
-    ok: z.boolean().optional(), date: str.optional(), stories: z.array(z.looseObject({ post_id: num.optional(), title: str.optional(), url: str.optional() })),
+    ok: z.boolean().optional(), date: str.optional(), stories: z.array(z.looseObject({ post_id: num.optional(), title: str, url: str.optional() })),
     total_stories: num, truncated: z.boolean(), next,
   }),
   list_breaking: z.looseObject({
-    ok: z.boolean().optional(), rule: z.looseObject({}).optional(), window: z.looseObject({ from: str.optional(), to: str.optional() }).optional(), window_total: num.optional(),
+    ok: z.boolean().optional(), rule: z.looseObject({}).optional(), window: z.looseObject({ from: str, to: str }).optional(), window_total: num.optional(),
     summary: z.looseObject({}).optional(), events: z.array(eventSchema), total_events: num, truncated: z.boolean().optional(), next_cursor: strN.optional(), next,
   }),
   get_breaking_event: eventSchema.extend({ ok: z.boolean().optional(), brief: str.optional(), sources: z.array(sourceSchema).optional(), next }),
   unsubscribe: z.looseObject({ ok: z.boolean().optional(), stopped: z.array(str).optional(), preferences: prefsSchema.optional(), next }),
-  create_browser_link: z.looseObject({ ok: z.boolean().optional(), browser_url: str.optional(), expires_in: num.optional(), next }),
+  create_browser_link: z.looseObject({ ok: z.boolean().optional(), browser_url: str, expires_in: num.optional(), next }),
   close_account: z.looseObject({
     ok: z.boolean().optional(), closed: z.literal(true), deleted: z.literal(false), already_closed: z.boolean().optional(),
     stopped: z.array(str).optional(), tokens_revoked: num.optional(), retention: str, next,
@@ -94,6 +97,20 @@ function ok(text, structured) {
 
 function fail(text, extra) {
   return { isError: true, content: [{ type: 'text', text }], ...(extra ? { structuredContent: extra } : {}) };
+}
+
+/**
+ * The error for a REST answer that does not have the shape the tool promises (#27):
+ * names the fields, says it is a server fault, and never shows the half answer.
+ */
+export function unexpectedShape(tool, issues) {
+  const fields = [...new Set((issues || []).map((i) => (i.path && i.path.length ? i.path.join('.') : '(answer)')))];
+  const shown = fields.slice(0, 5).join(', ') + (fields.length > 5 ? ` and ${fields.length - 5} more` : '');
+  const extra = tool === 'signup_verify' ? ' The code may already be used up: if signup_verify then refuses it, call signup_start for a new code.' : '';
+  return fail(
+    `The Indian Opinion API answered ${tool} without the fields this tool needs (missing or wrong: ${shown}), so there is no result to show. This is a fault on the server, not in your input; try again later, and if it persists tell the user.${extra}`,
+    { ok: false, error: 'unexpected_response', fields },
+  );
 }
 
 // What to check after a 404, per tool (a tool that takes no date never mentions one).
@@ -175,6 +192,13 @@ export function registerTools(server, ctx) {
       }
     } catch (e) {
       result = fail(errorText(e, name), { ok: false, error: e.code || 'error', status: e.status, retry_after: e.retryAfter, options: e.body && e.body.options });
+    }
+    // A successful answer must match the tool's outputSchema. Check it here, so a REST
+    // answer that lacks a field the tool needs becomes an error that names the field,
+    // not the SDK's bare output validation error (#27).
+    if (!result.isError && result.structuredContent && OUTPUT_SCHEMAS[name]) {
+      const check = OUTPUT_SCHEMAS[name].safeParse(result.structuredContent);
+      if (!check.success) result = unexpectedShape(name, check.error.issues);
     }
     // Log the tool, the public token id, outcome and latency. Never the secret, an email or article text.
     console.log(JSON.stringify({ t: 'tool', tool: name, tid: auth.tokenId || null, ok: !result.isError, ms: Date.now() - t0 }));

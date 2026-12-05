@@ -5,6 +5,14 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `get_breaking_event` no longer fails output validation for every event with sources. Its `outputSchema` required `sources[].url`, but the REST route gives each source as outlet and headline only. Sources (of `get_breaking_event` and `get_brief`) are now `{outlet, headline, url}` with every field optional and nullable, the text lists each outlet with its headline when there is one (inside an `<article-data>` block, as outlet text) and points to `get_brief` for the links, and the test stub answers the real shape (#27).
+- A REST answer that lacks a field a tool's schema requires is now an error that names the field (`error: "unexpected_response"`, with `fields`), instead of the SDK's bare output validation error. Fields the tool's text depends on, such as `signup_verify.token`, `create_browser_link.browser_url` and a Breaking News event's `event_id` and `headline`, stay required, so such an answer is never shown as a success with "undefined" in it (#27).
+- OpenAPI: `BreakingEvent.sources` items are described as `{outlet, headline}`.
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

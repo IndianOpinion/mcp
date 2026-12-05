@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { ApiError } from './client.js';
 import {
-  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown,
+  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown, sourceLine,
 } from './render.js';
 
 export const LIMIT_DEFAULT = 10;
@@ -18,7 +18,10 @@ const ann = (title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint
 // Output schemas: the structuredContent of a successful call (error results carry
 // isError and are not validated). Fields the Worker builds itself are required;
 // fields passed through from the REST API are listed as optional, and every object
-// stays open (looseObject) so a new API field never breaks a client.
+// stays open (looseObject) so a new API field never breaks a client. A field this
+// Worker's own text depends on (a token, a link, an event id) stays required: when
+// the API leaves it out, wrap() answers with a clear error naming the field instead
+// of a successful call that prints "undefined" (#27).
 const str = z.string();
 const strN = z.string().nullable();
 const num = z.number();
@@ -34,6 +37,11 @@ const prefsSchema = z.looseObject({
   nudges: z.boolean().optional(),
 });
 const topicSchema = z.looseObject({ topic_id: num.nullable().optional(), name: str.optional(), tier: str.optional(), state: str.optional() });
+// A source of a brief or an event. The public brief route gives outlet and url;
+// /agent/breaking/{id} gives outlet and headline, with no url (#27).
+// PHP sends a missing value as null as easily as it leaves it out, so each field takes
+// null too; sourceLine() prints only the parts that are there.
+const sourceSchema = z.looseObject({ outlet: strN.optional(), headline: strN.optional(), url: strN.optional() });
 const eventSchema = z.looseObject({
   event_id: num, post_id: num.optional(), headline: str, url: strN.optional(), md_url: strN.optional(), json_url: str.optional(),
   decided_at: strN.optional(), scores: z.looseObject({}).nullable().optional(), composites: z.looseObject({}).nullable().optional(),
@@ -45,7 +53,7 @@ export const OUTPUT_SCHEMAS = {
     ok: z.literal(true), post_id: num, title: str, url: str, md_url: strN, json_url: str, published: strN.optional(), category: strN.optional(),
     outlets_count: num.nullable(), framing, cite: str, license: strN, brief: str.optional(), analysis: str.optional(),
     coverage: z.array(z.looseObject({ outlet: str, framing: strN.optional(), note: strN.optional() })).optional(),
-    sources: z.array(z.looseObject({ outlet: str, url: str })).optional(),
+    sources: z.array(sourceSchema).optional(),
   }),
   signup_start: z.looseObject({ ok: z.boolean().optional(), sent_to_masked: str.optional(), expires_in: num.optional(), resend_after: num.optional(), max_attempts: num.optional(), next }),
   signup_verify: z.looseObject({
@@ -72,7 +80,7 @@ export const OUTPUT_SCHEMAS = {
     ok: z.boolean().optional(), rule: z.looseObject({}).optional(), window: z.looseObject({ from: str, to: str }).optional(), window_total: num.optional(),
     summary: z.looseObject({}).optional(), events: z.array(eventSchema), total_events: num, truncated: z.boolean().optional(), next_cursor: strN.optional(), next,
   }),
-  get_breaking_event: eventSchema.extend({ ok: z.boolean().optional(), brief: str.optional(), sources: z.array(z.looseObject({ outlet: str, url: str })).optional(), next }),
+  get_breaking_event: eventSchema.extend({ ok: z.boolean().optional(), brief: str.optional(), sources: z.array(sourceSchema).optional(), next }),
   unsubscribe: z.looseObject({ ok: z.boolean().optional(), stopped: z.array(str).optional(), preferences: prefsSchema.optional(), next }),
   create_browser_link: z.looseObject({ ok: z.boolean().optional(), browser_url: str, expires_in: num.optional(), next }),
   close_account: z.looseObject({
@@ -89,6 +97,20 @@ function ok(text, structured) {
 
 function fail(text, extra) {
   return { isError: true, content: [{ type: 'text', text }], ...(extra ? { structuredContent: extra } : {}) };
+}
+
+/**
+ * The error for a REST answer that does not have the shape the tool promises (#27):
+ * names the fields, says it is a server fault, and never shows the half answer.
+ */
+export function unexpectedShape(tool, issues) {
+  const fields = [...new Set((issues || []).map((i) => (i.path && i.path.length ? i.path.join('.') : '(answer)')))];
+  const shown = fields.slice(0, 5).join(', ') + (fields.length > 5 ? ` and ${fields.length - 5} more` : '');
+  const extra = tool === 'signup_verify' ? ' The code may already be used up: if signup_verify then refuses it, call signup_start for a new code.' : '';
+  return fail(
+    `The Indian Opinion API answered ${tool} without the fields this tool needs (missing or wrong: ${shown}), so there is no result to show. This is a fault on the server, not in your input; try again later, and if it persists tell the user.${extra}`,
+    { ok: false, error: 'unexpected_response', fields },
+  );
 }
 
 // What to check after a 404, per tool (a tool that takes no date never mentions one).
@@ -170,6 +192,13 @@ export function registerTools(server, ctx) {
       }
     } catch (e) {
       result = fail(errorText(e, name), { ok: false, error: e.code || 'error', status: e.status, retry_after: e.retryAfter, options: e.body && e.body.options });
+    }
+    // A successful answer must match the tool's outputSchema. Check it here, so a REST
+    // answer that lacks a field the tool needs becomes an error that names the field,
+    // not the SDK's bare output validation error (#27).
+    if (!result.isError && result.structuredContent && OUTPUT_SCHEMAS[name]) {
+      const check = OUTPUT_SCHEMAS[name].safeParse(result.structuredContent);
+      if (!check.success) result = unexpectedShape(name, check.error.issues);
     }
     // Log the tool, the public token id, outcome and latency. Never the secret, an email or article text.
     console.log(JSON.stringify({ t: 'tool', tool: name, tid: auth.tokenId || null, ok: !result.isError, ms: Date.now() - t0 }));
@@ -298,7 +327,7 @@ export function registerTools(server, ctx) {
     }
     if (include.includes('sources')) {
       rec.sources = (b.sources || []).map((s) => ({ outlet: s.outlet, url: s.url }));
-      lines.push('', '## Sources', ...rec.sources.map((s) => `- ${s.outlet} <${s.url}>`));
+      lines.push('', '## Sources', ...rec.sources.map(sourceLine));
     }
     lines.push('', 'How to cite: the outlet for a primary claim, Indian Opinion for the synthesis.');
     return ok(lines.join('\n'), rec);
@@ -524,7 +553,9 @@ export function registerTools(server, ctx) {
       `scores: breaking=${sc.breaking} new_event=${sc.new_event} high_stakes=${sc.high_stakes} confirmed=${sc.confirmed}`,
       `composites: min=${c.min} mean=${c.mean} geo=${c.geo} breaking=${c.breaking}; your score ${r.your_score}, ${r.would_send ? 'your rule sends it' : 'your rule does not send it'}; delivery ${r.delivery ? r.delivery.status : 'none'}`,
       r.brief ? `\n<article-data>\n${summary(r.brief, 800)}\n</article-data>` : '',
-      ...(r.sources || []).map((s) => `- ${s.outlet} <${s.url}>`),
+      // Source headlines are the outlets' own text, so they sit in an article-data block too.
+      r.sources && r.sources.length ? ['\nSources:', '<article-data>', ...r.sources.map(sourceLine), '</article-data>'].join('\n') : '',
+      r.sources && r.sources.length && !r.sources.some((s) => s && s.url) && r.post_id ? `For the source links, call get_brief with id_or_url "${r.post_id}" and include ["sources"].` : '',
     ].filter(Boolean).join('\n');
     return ok(text + nextLine(r.next), r);
   }));

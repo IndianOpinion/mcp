@@ -1,0 +1,15 @@
+{
+  "name": "indian-opinion",
+  "displayName": "Indian Opinion",
+  "version": "0.1.0",
+  "description": "Indian news briefs synthesised from 600+ outlets, with corroboration counts and per-outlet framing.",
+  "author": {
+    "name": "Indian Opinion",
+    "email": "ashin@indianopinion.org",
+    "url": "https://indianopinion.org"
+  },
+  "license": "MIT",
+  "keywords": ["news", "india", "mcp", "search", "briefs"],
+  "homepage": "https://indianopinion.org/agents/",
+  "repository": "https://github.com/IndianOpinion/mcp"
+}

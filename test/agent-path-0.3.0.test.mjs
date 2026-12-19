@@ -242,8 +242,8 @@ test('get_today: the real /today answer, in rank order, with tier, outlets, stan
   assert.equal(s.truncated, false);
   const t = textOf(r);
   assert.match(t, /^# Today in India, Thursday, 3 December 2026/);
-  assert.match(t, /1\. \[lead\] Lead story\nIndia \| sources: 6 outlets \| framing: mostly neutral; one critical/);
-  assert.match(t, /4\. \[useful\] Useful story\nIndia \| sources: 1 outlets \| framing: no framing summary/);
+  assert.match(t, /1\. \[lead\] Lead story\nIndia \| corroboration: 6 outlets \| framing: mostly neutral; one critical/);
+  assert.match(t, /4\. \[useful\] Useful story\nIndia \| corroboration: 1 outlet \| framing: no framing summary/);
   assert.match(t, /url: https:\/\/indianopinion\.test\/brief-503\/  md_url: .*brief-503\.md  get_brief id: 503/);
   assert.match(t, /Closing thought: Watch the fares\./);
   assert.ok(t.indexOf('Lead story') < t.indexOf('Second story'));
@@ -354,8 +354,8 @@ test('search_briefs: new parameters reach the API, one compact request, framing 
   assert.ok(s.items[0].summary.startsWith('Brief 502 first sentence'));
   const t = textOf(r);
   assert.match(t, /^3 briefs for "metro" in story 777 with at least 2 outlets\. Sorted by importance\./);
-  assert.match(t, /published 2026-12-02T05:00:00Z, updated 2026-12-03T04:00:00Z \| outlets: 3 \| framing: neutral-report 1, pro-government 1 \| importance: 70 \| story: 777/);
-  assert.match(t, /Brief 503\nIndia \| published 2026-12-03T03:00:00Z \| outlets/, 'modified is never shown as an update');
+  assert.match(t, /published 2026-12-02T05:00:00Z, updated 2026-12-03T04:00:00Z \| corroboration: 3 outlets \| framing across 2 sources: neutral-report 1, pro-government 1 \| importance: 70 \| story: 777/);
+  assert.match(t, /Brief 503\nIndia \| published 2026-12-03T03:00:00Z \| corroboration/, 'modified is never shown as an update');
   assert.doesNotMatch(t, /did not apply|Ranked within/);
   assert.match(t, /get_story/);
   await c.close();
@@ -506,7 +506,7 @@ test('get_brief: the real update time, outlet names with domains by default, sou
   assert.equal(s.sources, undefined, 'sources stay behind include');
   assert.deepEqual(s.outlets.map((o) => o.outlet_name), ['The Hindu', 'NDTV', 'example.in']);
   let t = textOf(r);
-  assert.match(t, /published 2026-12-02T05:00:00Z \| updated 2026-12-03T04:00:00Z \| 3 outlets \| importance: 70/);
+  assert.match(t, /published 2026-12-02T05:00:00Z \| updated 2026-12-03T04:00:00Z \| importance: 70 \| corroboration: 3 outlets \| framing across 2 sources: /);
   assert.match(t, /- The Hindu \(thehindu\.com\): neutral-report \(Straight account\)/);
   assert.match(t, /- NDTV \(ndtv\.com\): pro-government/);
   assert.match(t, /story: 777 \(get_story/);

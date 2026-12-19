@@ -39,6 +39,21 @@ document; it is bumped with every deployable change. The format follows
   contradiction. Same wording in `get_brief`, `search_briefs`, `get_story`, `get_digest` and the digest resource;
   `get_today` says "corroboration: N outlets" beside its framing summary. One outlet is "1 outlet". The number
   shown is unchanged (#26).
+- `get_breaking_event` no longer fails output validation for every event with sources: its `outputSchema`
+  required `sources[].url`, but the REST route gives each source as outlet and headline only. Sources (of
+  `get_breaking_event` and `get_brief`) are now `{outlet, headline, url}` with every field optional and
+  nullable; the text lists each outlet with its headline when there is one (inside an `<article-data>` block, as
+  outlet text) and points to `get_brief` for the links (#27).
+- Output schemas follow `public/agents/openapi.json`: passed-through fields it documents as optional are optional
+  (preference fields, account `id` and `kind`, `follow_topic` `ok`, `get_brief` coverage `outlet`, Breaking News
+  `delivery.status` and window bounds, `next[].rel`), and the text leaves out a part the API did not give instead
+  of printing "undefined". The field an answer is about (a brief's id, title and url, an event's id and
+  headline, the token, the sign-in link) stays required (#27).
+- A REST answer of the wrong shape is now an error that names the fields (`error: "unexpected_response"`, with
+  `fields`) instead of the SDK's bare output validation error. `signup_verify` and `create_browser_link` never
+  lose the token or sign-in link the API has just minted: a field of the wrong type beside it is dropped from
+  `structuredContent`, and if the token or link itself has the wrong type, the error still shows it (#27).
+- OpenAPI: `BreakingEvent.sources` items are described as `{outlet, headline}` (#27).
 
 ## [0.3.1] - 2026-12-15
 

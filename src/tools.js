@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { ApiError, UPSTREAM, briefsQuery, briefMeta, changeSince, outletNames, outletLabel, normToday } from './client.js';
 import {
   nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, digestMarkdown,
-  todayMarkdown, timesText, REL_TO_TOOL, countsText,
+  todayMarkdown, timesText, REL_TO_TOOL, countsText, sourceLine,
 } from './render.js';
 
 export const LIMIT_DEFAULT = 10;
@@ -49,12 +49,17 @@ const ann = (title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint
 
 // Output schemas: the structuredContent of a successful call (error results carry
 // isError and are not validated). Fields the Worker builds itself are required;
-// fields passed through from the REST API are listed as optional, and every object
-// stays open (looseObject) so a new API field never breaks a client.
+// fields passed through from the REST API are optional where public/agents/openapi.json
+// documents them as optional (and nullable where it says null), and every object stays
+// open (looseObject) so a new API field never breaks a client. A passed-through field
+// the answer is about (a brief's id, title and url, an event's id and headline, the
+// token of signup_verify, the link of create_browser_link) stays required: when the API
+// leaves it out, wrap() answers with a clear error naming the field instead of a
+// successful call that prints "undefined" (#27).
 const str = z.string();
 const strN = z.string().nullable();
 const num = z.number();
-const next = z.array(z.looseObject({ rel: str, method: str.optional(), href: str.optional() })).optional();
+const next = z.array(z.looseObject({ rel: str.optional(), method: str.optional(), href: str.optional() })).optional();
 const framing = z.record(z.string(), z.number());
 const briefItem = z.looseObject({
   post_id: num, title: str, url: str, md_url: strN, json_url: str, published: strN, category: strN,
@@ -68,15 +73,21 @@ const todayItem = z.looseObject({
 });
 const windowSchema = z.looseObject({ candidates: num.optional(), matched: num.optional(), capped: z.boolean().optional(), size: num.optional() });
 const prefsSchema = z.looseObject({
-  digest: z.looseObject({ on: z.boolean(), hour_local: num, tz: str, format: str }).optional(),
-  breaking: z.looseObject({ on: z.boolean(), threshold: num, composite: str, max_per_day: num }).optional(),
+  digest: z.looseObject({ on: z.boolean().optional(), hour_local: num.optional(), tz: str.optional(), format: str.optional() }).optional(),
+  breaking: z.looseObject({ on: z.boolean().optional(), threshold: num.optional(), composite: str.optional(), max_per_day: num.optional() }).optional(),
   nudges: z.boolean().optional(),
 });
+// A source of a brief or an event. The public brief route gives outlet and url;
+// /agent/breaking/{id} gives outlet and headline, with no url (#27). PHP sends a
+// missing value as null as easily as it leaves it out, so each field takes null too;
+// sourceLine() prints only the parts that are there.
+const sourceSchema = z.looseObject({ outlet: strN.optional(), outlet_name: strN.optional(), headline: strN.optional(), url: strN.optional() });
+const accountSchema = z.looseObject({ id: num.optional(), kind: str.optional(), email_masked: str.optional(), new_account: z.boolean().optional() });
 const topicSchema = z.looseObject({ topic_id: num.nullable().optional(), name: str.optional(), tier: str.optional(), state: str.optional() });
 const eventSchema = z.looseObject({
   event_id: num, post_id: num.optional(), headline: str, url: strN.optional(), md_url: strN.optional(), json_url: str.optional(),
   decided_at: strN.optional(), scores: z.looseObject({}).nullable().optional(), composites: z.looseObject({}).nullable().optional(),
-  your_score: num.nullable().optional(), would_send: z.boolean().optional(), delivery: z.looseObject({ status: str }).nullable().optional(),
+  your_score: num.nullable().optional(), would_send: z.boolean().optional(), delivery: z.looseObject({ status: str.optional() }).nullable().optional(),
 });
 export const OUTPUT_SCHEMAS = {
   get_today: z.looseObject({
@@ -91,27 +102,29 @@ export const OUTPUT_SCHEMAS = {
     modified: strN.optional(), updated: strN.optional(), updated_after_publish: z.boolean().nullable().optional(), importance: num.nullable().optional(),
     cluster_id: num.nullable().optional(), outlets_count: num.nullable(), framing, cite: str, license: strN, brief: str.optional(), analysis: str.optional(),
     outlets: z.array(z.looseObject({ outlet: str, outlet_name: strN })).optional(),
-    coverage: z.array(z.looseObject({ outlet: str, outlet_name: strN.optional(), framing: strN.optional(), note: strN.optional() })).optional(),
-    sources: z.array(z.looseObject({ outlet: str, outlet_name: strN.optional(), url: str })).optional(),
+    coverage: z.array(z.looseObject({ outlet: strN.optional(), outlet_name: strN.optional(), framing: strN.optional(), note: strN.optional() })).optional(),
+    sources: z.array(sourceSchema).optional(),
   }),
   get_story: z.looseObject({
     ok: z.literal(true), cluster_id: num.nullable(), count: num, items: z.array(briefItem), latest: briefItem.nullable(),
     truncated: z.boolean(), next_cursor: strN,
   }),
   signup_start: z.looseObject({ ok: z.boolean().optional(), sent_to_masked: str.optional(), expires_in: num.optional(), resend_after: num.optional(), max_attempts: num.optional(), next }),
+  // The token is minted and shown once: everything beside it is optional, and wrap() drops a
+  // field of the wrong type rather than lose the token (#27).
   signup_verify: z.looseObject({
     ok: z.boolean().optional(), token: str, token_id: str.optional(), token_type: str.optional(),
-    account: z.looseObject({ id: num, kind: str, email_masked: str.optional(), new_account: z.boolean().optional() }).optional(),
-    browser_url: strN.optional(), preferences: prefsSchema.optional(), next,
+    account: accountSchema.optional(), browser_url: strN.optional(), browser_url_expires_in: num.optional(),
+    defaults_applied: z.boolean().optional(), preferences: prefsSchema.optional(), next,
   }),
   get_account: z.looseObject({
-    ok: z.boolean().optional(), account: z.looseObject({ id: num, kind: str, email_masked: str.optional() }).optional(),
+    ok: z.boolean().optional(), account: accountSchema.optional(),
     preferences: prefsSchema.optional(), topics_followed: num.optional(), breaking_today: z.looseObject({ sent_last_24h: num.optional() }).optional(), next,
   }),
   update_preferences: z.looseObject({ ok: z.boolean().optional(), preferences: prefsSchema.optional(), next }),
   list_topics: z.looseObject({ ok: z.boolean().optional(), following: z.array(topicSchema).optional(), suggested: z.array(z.looseObject({ key: str.optional(), name: str.optional() })), next }),
   follow_topic: z.looseObject({
-    ok: z.boolean(), created: z.boolean().optional(), subscription: topicSchema.optional(),
+    ok: z.boolean().optional(), created: z.boolean().optional(), subscription: topicSchema.optional(),
     ambiguous: z.boolean().optional(), options: z.array(z.looseObject({ key: str, name: str })).optional(), next,
   }),
   unfollow_topic: z.looseObject({ ok: z.boolean().optional(), removed: z.boolean().optional(), next }),
@@ -120,11 +133,12 @@ export const OUTPUT_SCHEMAS = {
     total_stories: num, truncated: z.boolean(), next,
   }),
   list_breaking: z.looseObject({
-    ok: z.boolean().optional(), rule: z.looseObject({}).optional(), window: z.looseObject({ from: str, to: str }).optional(), window_total: num.optional(),
+    ok: z.boolean().optional(), rule: z.looseObject({}).optional(), window: z.looseObject({ from: str.optional(), to: str.optional() }).optional(), window_total: num.optional(),
     summary: z.looseObject({}).optional(), events: z.array(eventSchema), total_events: num, truncated: z.boolean().optional(), next_cursor: strN.optional(), next,
   }),
-  get_breaking_event: eventSchema.extend({ ok: z.boolean().optional(), brief: str.optional(), sources: z.array(z.looseObject({ outlet: str, url: str })).optional(), next }),
+  get_breaking_event: eventSchema.extend({ ok: z.boolean().optional(), brief: str.optional(), sources: z.array(sourceSchema).optional(), next }),
   unsubscribe: z.looseObject({ ok: z.boolean().optional(), stopped: z.array(str).optional(), preferences: prefsSchema.optional(), next }),
+  // The link is single use and already minted: as for signup_verify, nothing beside it is required.
   create_browser_link: z.looseObject({ ok: z.boolean().optional(), browser_url: str, expires_in: num.optional(), next }),
   close_account: z.looseObject({
     ok: z.boolean().optional(), closed: z.literal(true), deleted: z.literal(false), already_closed: z.boolean().optional(),
@@ -140,6 +154,68 @@ function ok(text, structured) {
 
 function fail(text, extra) {
   return { isError: true, content: [{ type: 'text', text }], ...(extra ? { structuredContent: extra } : {}) };
+}
+
+/**
+ * The error for a REST answer that does not have the shape the tool promises (#27):
+ * names the fields, says it is a server fault, and never shows the half answer.
+ */
+export function unexpectedShape(tool, issues) {
+  const fields = shapeFields(issues);
+  const shown = fields.slice(0, 5).join(', ') + (fields.length > 5 ? ` and ${fields.length - 5} more` : '');
+  const extra = tool === 'signup_verify' ? ' The code may already be used up: if signup_verify then refuses it, call signup_start for a new code.' : '';
+  return fail(
+    `The Indian Opinion API answered ${tool} without the fields this tool needs (missing or wrong: ${shown}), so there is no result to show. This is a fault on the server, not in your input; try again later, and if it persists tell the user.${extra}`,
+    { ok: false, error: 'unexpected_response', fields },
+  );
+}
+const shapeFields = (issues) => [...new Set((issues || []).map((i) => (i.path && i.path.length ? i.path.join('.') : '(answer)')))];
+
+// Tools whose answer carries something minted for this call that cannot be fetched again: a
+// token shown once, a single-use sign-in link. A shape problem elsewhere in the answer must
+// never cost the caller that value (#27).
+const MINTED = { signup_verify: 'token', create_browser_link: 'browser_url' };
+
+/**
+ * Check a successful result against the tool's outputSchema, so a REST answer of the wrong
+ * shape is a clear error, not the SDK's bare output validation error (#27). For a MINTED tool,
+ * fields of the wrong shape are dropped from structuredContent and the call still succeeds;
+ * if the minted value itself is unusable but present, the text that shows it is kept.
+ */
+export function checkOutput(name, result) {
+  const schema = OUTPUT_SCHEMAS[name];
+  if (!schema || result.isError || !result.structuredContent) return result;
+  let sc = result.structuredContent;
+  let check = schema.safeParse(sc);
+  if (check.success) return result;
+  const issues = check.error.issues;
+  const key = MINTED[name];
+  if (!key) return unexpectedShape(name, issues);
+  const bad = new Set(issues.map((i) => i.path && i.path[0]).filter((k) => k !== undefined && k !== key));
+  if (bad.size) {
+    sc = Object.fromEntries(Object.entries(sc).filter(([k]) => !bad.has(k)));
+    check = schema.safeParse(sc);
+    if (check.success) return { ...result, structuredContent: sc };
+  }
+  if (sc[key] === undefined || sc[key] === null || sc[key] === '') return unexpectedShape(name, issues);
+  return {
+    isError: true,
+    content: [...result.content, { type: 'text', text: `\nThe Indian Opinion API answered ${name} in an unexpected shape (missing or wrong: ${shapeFields(issues).join(', ')}). The ${key === 'token' ? 'token' : 'link'} above was issued and works only once; keep it.` }],
+    structuredContent: { ok: false, error: 'unexpected_response', fields: shapeFields(issues), [key]: sc[key] },
+  };
+}
+
+// The digest and Breaking News settings as text, leaving out any part the API did not give
+// (every field of preferences is optional in the API's schema).
+function digestRule(d, formatSep) {
+  if (!d || typeof d !== 'object') return '';
+  const time = d.hour_local !== undefined && d.hour_local !== null ? `${d.hour_local}:00${d.tz ? ` ${d.tz}` : ''}` : '';
+  return `${time ? `, ${time}` : ''}${d.format ? `${formatSep}${d.format}` : ''}`;
+}
+function breakingRule(b, capPrefix) {
+  if (!b || typeof b !== 'object') return '';
+  const rule = b.composite && b.threshold !== undefined && b.threshold !== null ? `, ${b.composite} >= ${b.threshold}` : '';
+  return `${rule}${b.max_per_day ? `${capPrefix}${b.max_per_day} a day` : ''}`;
 }
 
 // What to check after a 404, per tool (a tool that takes no date never mentions one).
@@ -226,6 +302,7 @@ export function registerTools(server, ctx) {
     } catch (e) {
       result = fail(errorText(e, name), { ok: false, error: e.code || 'error', status: e.status, retry_after: e.retryAfter, options: e.body && e.body.options });
     }
+    result = checkOutput(name, result);
     // Log the tool, the public token id, outcome, the error code of a failure and latency. Never the
     // secret, an email, the caller's arguments or article text: err is a fixed code, never message text.
     const sc = result.structuredContent || {};
@@ -511,8 +588,8 @@ export function registerTools(server, ctx) {
       if (!rec.coverage.length) lines.push(`- no framing recorded; outlets: ${domains.map((d) => outletLabel(d, names)).join(', ') || 'none listed'}`);
     }
     if (include.includes('sources')) {
-      rec.sources = (b.sources || []).map((s) => ({ outlet: s.outlet, outlet_name: names[s.outlet] || null, url: s.url }));
-      lines.push('', '## Sources', ...rec.sources.map((s) => `- ${outletLabel(s.outlet, names)} <${s.url}>`));
+      rec.sources = (b.sources || []).filter((s) => s && typeof s === 'object').map((s) => ({ outlet: s.outlet ?? null, outlet_name: names[s.outlet] || null, url: s.url ?? null }));
+      lines.push('', '## Sources', ...rec.sources.map((s) => sourceLine(s, (o) => outletLabel(o, names))));
     }
     lines.push('', 'How to cite: the outlet for a primary claim, Indian Opinion for the synthesis.');
     return ok(lines.join('\n'), rec);
@@ -613,10 +690,11 @@ export function registerTools(server, ctx) {
     annotations: ann('Finish agent sign-up (code to token)', false, false, false, false),
   }, wrap('signup_verify', false, async (a) => {
     const r = await client.call('POST', '/agent/verify', { body: a });
+    const acct = r.account && typeof r.account === 'object' ? r.account : {};
     const d = (r.digest || (r.preferences && r.preferences.digest)) || { on: true, hour_local: 7, tz: 'Asia/Kolkata' };
     const br = (r.preferences && r.preferences.breaking) || { on: r.defaults_applied !== false, max_per_day: 5 };
     const text = [
-      `Signed in: account ${r.account && r.account.id} (${r.account && r.account.kind}, ${r.account && r.account.new_account ? 'new' : 'existing'}).`,
+      `Signed in: account ${acct.id ?? '(id not given)'} (${acct.kind || 'agent'}, ${acct.new_account ? 'new' : 'existing'}).`,
       `TOKEN (secret, shown once, store it as IO_TOKEN; never paste it into chat or logs): ${r.token}`,
       `The daily digest is ${d.on === false ? 'off' : 'on'} for this address${d.hour_local ? ` at ${d.hour_local}:00 ${d.tz || 'Asia/Kolkata'}` : ''}; Breaking News is ${br.on === false ? 'off' : `on (at most ${br.max_per_day || 5} a day)`}. unsubscribe with "all" stops both.`,
       'To use the account tools, add this server again with the header Authorization: Bearer <token>.',
@@ -638,9 +716,9 @@ export function registerTools(server, ctx) {
     const d = p.digest || {}; const br = p.breaking || {};
     const acc = r.account || {};
     const text = [
-      `Account ${acc.id} (${acc.kind}), ${acc.email_masked || ''}${acc.agent && acc.agent.agent_name ? `, "${acc.agent.agent_name}"` : ''}.`,
-      `Digest: ${d.on ? 'on' : 'off'}, ${d.hour_local}:00 ${d.tz}, format ${d.format}.`,
-      `Breaking News: ${br.on ? 'on' : 'off'}, ${br.composite} >= ${br.threshold}, at most ${br.max_per_day} a day; ${r.breaking_today ? r.breaking_today.sent_last_24h : 0} sent in the last 24 hours.`,
+      `Account ${acc.id ?? '(id not given)'} (${acc.kind || 'agent'}), ${acc.email_masked || ''}${acc.agent && acc.agent.agent_name ? `, "${acc.agent.agent_name}"` : ''}.`,
+      `Digest: ${d.on ? 'on' : 'off'}${digestRule(d, ', format ')}.`,
+      `Breaking News: ${br.on ? 'on' : 'off'}${breakingRule(br, ', at most ')}; ${(r.breaking_today && r.breaking_today.sent_last_24h) ?? 0} sent in the last 24 hours.`,
       `Topics followed: ${r.topics_followed ?? 0}. Reminder emails: ${p.nudges ? 'on' : 'off'}.`,
     ].join('\n') + nextLine(r.next);
     return ok(text, r);
@@ -671,7 +749,7 @@ export function registerTools(server, ctx) {
     if (!a.digest && !a.breaking && a.nudges === undefined) return fail('Nothing to change: send at least one of digest, breaking or nudges, for example {"breaking": {"threshold": 0.4}}.');
     const r = await client.call('PATCH', '/agent/preferences', { auth: true, body: a });
     const p = r.preferences || {};
-    const text = `Saved. Digest: ${p.digest && p.digest.on ? 'on' : 'off'} ${p.digest ? `${p.digest.hour_local}:00 ${p.digest.tz}, ${p.digest.format}` : ''}. Breaking News: ${p.breaking && p.breaking.on ? 'on' : 'off'} ${p.breaking ? `${p.breaking.composite} >= ${p.breaking.threshold}, max ${p.breaking.max_per_day} a day` : ''}. Reminders: ${p.nudges ? 'on' : 'off'}.${nextLine(r.next)}`;
+    const text = `Saved. Digest: ${p.digest && p.digest.on ? 'on' : 'off'}${digestRule(p.digest, ', ')}. Breaking News: ${p.breaking && p.breaking.on ? 'on' : 'off'}${breakingRule(p.breaking, ', max ')}. Reminders: ${p.nudges ? 'on' : 'off'}.${nextLine(r.next)}`;
     return ok(text, r);
   }));
 
@@ -776,10 +854,10 @@ export function registerTools(server, ctx) {
     events = events.slice(0, a.limit || LIMIT_DEFAULT);
     const rule = r.rule || {};
     const s = r.summary || {};
-    const lines = [`Rule: ${rule.composite} >= ${rule.threshold}, max ${rule.max_per_day} a day (${rule.on ? 'on' : 'off'}). Window ${r.window ? `${r.window.from} to ${r.window.to}` : ''}: ${s.candidates ?? total} candidates, ${s.would_send ?? '?'} would send, ${s.sent ?? '?'} sent${r.truncated ? ` (the newest ${s.candidates ?? total} of ${r.window_total ?? 'more'} events in the window; the API pages the rest with next_cursor)` : ''}.`];
+    const lines = [`Rule: ${rule.composite} >= ${rule.threshold}, max ${rule.max_per_day} a day (${rule.on ? 'on' : 'off'}). Window ${r.window && r.window.from && r.window.to ? `${r.window.from} to ${r.window.to}` : ''}: ${s.candidates ?? total} candidates, ${s.would_send ?? '?'} would send, ${s.sent ?? '?'} sent${r.truncated ? ` (the newest ${s.candidates ?? total} of ${r.window_total ?? 'more'} events in the window; the API pages the rest with next_cursor)` : ''}.`];
     for (const e of events) {
       const c = e.composites || {};
-      lines.push(`- [${e.event_id}] ${e.headline} | your score ${e.your_score} ${e.would_send ? '(would send)' : ''} | min ${c.min} mean ${c.mean} geo ${c.geo} breaking ${c.breaking} | ${e.delivery ? e.delivery.status : 'not queued'} | ${e.md_url || e.url}`);
+      lines.push(`- [${e.event_id}] ${e.headline} | your score ${e.your_score} ${e.would_send ? '(would send)' : ''} | min ${c.min} mean ${c.mean} geo ${c.geo} breaking ${c.breaking} | ${e.delivery ? e.delivery.status || 'queued' : 'not queued'} | ${e.md_url || e.url}`);
     }
     if (total > events.length) lines.push(`${total - events.length} more: raise limit (max ${LIMIT_MAX}).`);
     return ok(lines.join('\n') + nextLine(r.next), { ...r, events, total_events: total });
@@ -795,13 +873,16 @@ export function registerTools(server, ctx) {
   }, wrap('get_breaking_event', true, async (a) => {
     const r = await client.call('GET', `/agent/breaking/${a.event_id}`, { auth: true });
     const sc = r.scores || {}; const c = r.composites || {};
+    const sources = Array.isArray(r.sources) ? r.sources : [];
     const text = [
       `# ${r.headline}`, `event ${r.event_id}, post ${r.post_id}, decided ${r.decided_at}`,
       `url: ${r.url}  md_url: ${r.md_url}`,
       `scores: breaking=${sc.breaking} new_event=${sc.new_event} high_stakes=${sc.high_stakes} confirmed=${sc.confirmed}`,
-      `composites: min=${c.min} mean=${c.mean} geo=${c.geo} breaking=${c.breaking}; your score ${r.your_score}, ${r.would_send ? 'your rule sends it' : 'your rule does not send it'}; delivery ${r.delivery ? r.delivery.status : 'none'}`,
+      `composites: min=${c.min} mean=${c.mean} geo=${c.geo} breaking=${c.breaking}; your score ${r.your_score}, ${r.would_send ? 'your rule sends it' : 'your rule does not send it'}; delivery ${r.delivery ? r.delivery.status || 'queued' : 'none'}`,
       r.brief ? `\n<article-data>\n${summary(r.brief, 800)}\n</article-data>` : '',
-      ...(r.sources || []).map((s) => `- ${s.outlet} <${s.url}>`),
+      // Source headlines are the outlets' own text, so they sit in an article-data block too.
+      sources.length ? ['\nSources:', '<article-data>', ...sources.map((s) => sourceLine(s)), '</article-data>'].join('\n') : '',
+      sources.length && !sources.some((s) => s && s.url) && r.post_id ? `For the source links, call get_brief with id_or_url "${r.post_id}" and include ["sources"].` : '',
     ].filter(Boolean).join('\n');
     return ok(text + nextLine(r.next), r);
   }));

@@ -119,6 +119,13 @@ export function compactBrief(b, api, change) {
   return out;
 }
 
+/** One source as a list line: the outlet, then its headline and link when the API gives them (#27). */
+export function sourceLine(s, label = (o) => o) {
+  const src = s && typeof s === 'object' ? s : {};
+  const outlet = src.outlet ? label(src.outlet) : 'unnamed outlet';
+  return `- ${outlet}${src.headline ? `: ${src.headline}` : ''}${src.url ? ` <${src.url}>` : ''}`;
+}
+
 /** "published T" plus "updated T" when the brief had a real update after publication (never `modified`). */
 export function timesText(b) {
   const parts = [b.published ? `published ${b.published}` : ''];

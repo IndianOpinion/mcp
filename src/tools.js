@@ -19,6 +19,15 @@ const limitSchema = z.number().int().min(1).max(LIMIT_MAX).optional()
 // A bare article slug ("supreme-court-urges-more-nia-ndps-special-courts"), slashes allowed around it.
 const SLUG_RE = /^\/?[a-z0-9]+(?:-[a-z0-9]+)+\/?$/;
 
+/**
+ * The value names one brief the way get_brief and get_story take it: a post id, an article slug,
+ * or an http(s) or indianopinion.org URL. Anything else is words to search for (#21).
+ */
+export function isBriefRef(v) {
+  const s = String(v ?? '').trim();
+  return /^\d{1,12}$/.test(s) || SLUG_RE.test(s) || /^https?:\/\//i.test(s) || /^(?:www\.)?indianopinion\.org\//i.test(s);
+}
+
 // A story number as agents send it: a number, or the same digits as a string ("299268"). Anything else
 // is left as it is, so the schema still rejects it with its usual message.
 const numericString = (v) => (typeof v === 'string' && /^\s*\d{1,12}\s*$/.test(v) ? Number(v.trim()) : v);

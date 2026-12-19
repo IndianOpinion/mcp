@@ -26,6 +26,9 @@ document; it is bumped with every deployable change. The format follows
   values, before any REST call, including when the window comes from a cursor. `since`, `until` and
   `updated_since` must be ISO 8601 dates or times (`2026-10-02`, `2026-10-02T05:30:00Z`, an offset allowed):
   `since: "1"` or `2026-02-30` was read leniently and forwarded raw, and is now refused the same way (#20).
+- The `explain_framing_gap` prompt sends a story given as a URL, article slug or post id straight to `get_brief`
+  (the forms `get_brief` takes), with a search as the fallback, instead of a keyword search that matched nothing.
+  Words still search first, with a hint to try other keywords when nothing matches (#21).
 
 ## [0.3.1] - 2026-12-15
 

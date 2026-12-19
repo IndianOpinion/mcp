@@ -268,6 +268,32 @@ test('agent API not live yet: account tools say so, public tools still work', as
   await c.close();
 });
 
+for (const briefsNative of [false, true]) {
+  test(`search_briefs refuses changed filters before fetching the next page (native: ${briefsNative})`, async (t) => {
+    const origin = await startStub({ briefsNative });
+    t.after(() => origin.close());
+    const c = await connect(envFor(origin));
+    t.after(() => c.close());
+    const search = (args) => c.callTool({ name: 'search_briefs', arguments: args });
+    const first = await search({ q: 'in', since: '2026-10-01', limit: 1 });
+    const cursor = first.structuredContent.next_cursor;
+    assert.ok(cursor);
+    const before = origin.requests.length;
+    const changes = { q: 'monsoon', category: 'Politics', sort: 'oldest', since: '2026-10-02',
+      until: '2026-10-03', updated_since: '2026-10-01', cluster_id: 777, min_outlets: 3 };
+    for (const [field, value] of Object.entries(changes)) {
+      const r = await search({ cursor, [field]: value });
+      assert.equal(r.isError, true, field);
+      assert.match(textOf(r), new RegExp(`\\b${field}\\b`));
+      assert.match(textOf(r), /without cursor/);
+    }
+    assert.equal(origin.requests.length, before);
+    const next = await search({ cursor, q: 'in', since: '2026-10-01T00:00:00Z', sort: 'newest', limit: 2 });
+    assert.ok(!next.isError, textOf(next));
+    assert.notEqual(next.structuredContent.items[0].post_id, first.structuredContent.items[0].post_id);
+  });
+}
+
 test('search_briefs uses the origin cursor when the REST route supports it', async () => {
   const native = await startStub({ briefsNative: true });
   const c = await connect(envFor(native));

@@ -25,6 +25,12 @@ export const ABOUT = `# Indian Opinion
 
 Indian Opinion publishes short briefs on Indian news, each synthesised by AI from several Indian outlets. Every brief carries a corroboration count (how many independent outlets reported it), how each outlet framed the story (neutral-report, pro-government, government-critical and others), our analysis of where they differ, and links to every source.
 
+## Start here
+
+- get_today: today's stories in India, ranked, with outlet counts and framing. No account.
+- get_brief: one brief with its outlets by name, framing and sources. get_story: every brief on one running story, oldest to newest.
+- search_briefs: relevance-ranked with q; sort by importance or updated; updated_since lists what changed since a time, flagged new or updated.
+
 ## How to cite
 
 - Cite the outlet for a primary claim (a quote, a figure, an exclusive).
@@ -33,7 +39,7 @@ Indian Opinion publishes short briefs on Indian news, each synthesised by AI fro
 
 ## Ways in
 
-- MCP: https://indianopinion.org/mcp (public tools need no token; account tools need an ioa_ bearer token)
+- MCP: https://indianopinion.org/mcp (get_today, search_briefs, get_brief and get_story need no token; account tools need an ioa_ bearer token)
 - REST: https://indianopinion.org/wp-json/io/v1 (OpenAPI: https://indianopinion.org/agents/openapi.json)
 - CLI: https://indianopinion.org/agents/cli/
 - Guide: https://indianopinion.org/agents/

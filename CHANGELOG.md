@@ -5,6 +5,53 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-03
+
+An agent without an account can now get a ranked answer to "what matters in India today", follow one
+story, and ask what changed since a time. Needs the 3 December 2026 REST additions on the origin
+(`GET /today`; `/briefs` `sort`, `updated_since`, `cluster_id`, `view`, `min_outlets`; `importance` and
+`sources[].outlet_name`); against an origin without them every tool still answers, and says what it
+could not do.
+
+### Added
+
+- `get_today` (public): today's ranked India stories from `GET /today`, each with rank, tier, outlet count,
+  stance summary, the `brief_id` for `get_brief`, and links. A clear tool error for 404 `rest_no_route` and
+  for 503 `io_today_unavailable` or `io_today_off` (with the Retry-After time).
+- `get_story` (public): every brief on one running story, oldest to newest, from a brief id or URL or a
+  `cluster_id`, with the latest named.
+- `search_briefs`: `sort` (relevance, newest, oldest, importance, updated; the answer reports the sort the
+  origin applied), `updated_since` (results flagged new or updated), `cluster_id` (at most 10 digits) and
+  `min_outlets`; results show `importance`, the real update time (`updated`, never `modified`) and the
+  story number, and a capped ranking window is said. Asks the origin for `view=compact` and reads the
+  framing from `sources[].stance` (compact records have no `stances`). `io_param_disabled` and
+  `io_bad_cursor` are clear tool errors; cursors are type-checked as untrusted input and may be up to
+  4,000 characters (400 cut off a cursor carrying a long `q`).
+- `src/client.js` `UPSTREAM` and readers (`briefMeta`, `normToday`, `outletNames`, `recordStances`):
+  every REST name the new tools use, in one place, written to the io-core contract of 3 December 2026.
+  `ApiError.apiCode` carries the origin's `code` beside `error`.
+
+### Changed
+
+- `search_briefs` description: `q` is whole-word and phrase matching, ranked by relevance; it no longer
+  says every word must appear.
+- `get_brief`: published and updated times, whether it was updated after publication, `importance`, the
+  story number, and each outlet as display name and domain with its framing by default.
+- The instructions, the about resource, `morning_briefing` and `brief_my_human` start from `get_today`;
+  the server card lists six public tools; agents.txt names `get_today`.
+- A 2025-handshake POST without both Accept types still answers 406, now with a message that gives the
+  exact `Accept` header (and says 2026-07-28 requests get plain JSON).
+- `/agents/openapi.json`: `GET /today` (its real shape and the 503 `TodayUnavailable` codes), the new
+  `/briefs` parameters, defaults and fields (`sort`, `view`, `window`, `BriefCompact`, `updated`,
+  `importance`, `sources[].outlet_name`), the 400 codes io_invalid_param, io_param_disabled and
+  io_bad_cursor, ETag and 304, `min_importance` marked as the older name of `min_outlets`, `x-mcp-tools` on `/briefs`; `info.version` 2026-12-03, with a note that
+  `GET /agent` reports the agent account contract date (2026-10-02), which is set by io-core.
+- `get_brief` and `get_story` refuse a numeric id over 12 digits; the article page fetched to resolve a URL
+  is not read if it redirected to another host.
+- server.json description: "Indian news briefs synthesised from 600+ Indian outlets, ranked daily, with
+  framing and sources." (the 0.2.3 figure kept).
+- `VERSION` 0.3.0 (`serverInfo`, server card, health, `server.json`, `package.json`).
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

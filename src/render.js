@@ -1,6 +1,8 @@
 // Small formatting helpers shared by tools, resources and prompts. Text is
 // compact Markdown for the model; the full record goes in structuredContent.
 
+import { briefMeta, recordStances } from './client.js';
+
 const REL_TO_TOOL = {
   verify: 'signup_verify', me: 'get_account', account: 'get_account', preferences: 'update_preferences',
   topics: 'list_topics', digest: 'get_digest', breaking: 'list_breaking', articles: 'search_briefs',
@@ -72,28 +74,49 @@ export function framingText(counts) {
   return e.length ? e.map(([k, v]) => `${k} ${v}`).join(', ') : 'none recorded';
 }
 
-/** A brief record from /io/v1/brief or /briefs, reduced for a list. */
-export function compactBrief(b, api) {
+/** A brief record from /io/v1/brief or /briefs, reduced for a list. `change` is "new" or "updated" when asked for. */
+export function compactBrief(b, api, change) {
   const id = b.id ?? b.post_id;
-  return {
+  const m = briefMeta(b);
+  const out = {
     post_id: id,
     title: b.title,
     url: b.url,
     md_url: b.md || b.md_url || null,
     json_url: b.json_url || `${api}/brief/${id}`,
     published: b.published || null,
+    modified: m.modified,
+    updated: m.updated,
+    updated_after_publish: m.updated_after_publish,
     category: b.section || b.category || null,
-    outlets_count: b.corroboration ?? b.outlets_count ?? (b.sources ? b.sources.length : null),
-    framing: b.framing_labels || framingCounts(b.stances),
+    outlets_count: b.corroboration ?? b.outlets_count ?? m.outlet_count,
+    importance: m.importance,
+    cluster_id: m.cluster_id,
+    framing: b.framing_labels || (b.framing && typeof b.framing === 'object' && !Array.isArray(b.framing) ? b.framing : framingCounts(recordStances(b))),
     summary: b.summary || summary(b.brief),
   };
+  if (change !== undefined) out.change = change;
+  return out;
+}
+
+/** "published T" plus "updated T" when the brief had a real update after publication (never `modified`). */
+export function timesText(b) {
+  const parts = [b.published ? `published ${b.published}` : ''];
+  if (b.updated) parts.push(`updated ${b.updated}`);
+  else if (b.updated_after_publish) parts.push('updated after publication');
+  return parts.filter(Boolean).join(', ');
 }
 
 export function briefListText(items, header) {
   const lines = [header];
   items.forEach((b, i) => {
-    lines.push(`\n${i + 1}. ${b.title}`);
-    lines.push(`${b.category || 'Uncategorised'} | ${b.published || ''} | outlets: ${b.outlets_count ?? '?'} | framing: ${framingText(b.framing)}`);
+    const flag = b.change ? `[${b.change}] ` : '';
+    lines.push(`\n${i + 1}. ${flag}${b.title}`);
+    const extra = [
+      b.importance !== null && b.importance !== undefined ? `importance: ${b.importance}` : '',
+      b.cluster_id ? `story: ${b.cluster_id}` : '',
+    ].filter(Boolean).map((x) => ` | ${x}`).join('');
+    lines.push(`${b.category || 'Uncategorised'} | ${timesText(b)} | outlets: ${b.outlets_count ?? '?'} | framing: ${framingText(b.framing)}${extra}`);
     lines.push(`url: ${b.url}  md_url: ${b.md_url || 'n/a'}  json_url: ${b.json_url}`);
     if (b.summary) lines.push(`summary: ${b.summary}`);
   });
@@ -113,6 +136,22 @@ export function b64urlDecode(str) {
   } catch {
     return null;
   }
+}
+
+/** The ranked Today list (normToday shape) as Markdown, for get_today. */
+export function todayMarkdown(t, items) {
+  const lines = [`# Today in India${t.date_label || t.date ? `, ${t.date_label || t.date}` : ''}: ranked by Indian Opinion`];
+  if (t.updated) lines.push(`ranking built: ${t.updated}`);
+  if (t.lead) lines.push('', `Lead: ${t.lead}`);
+  (items || t.items).forEach((s) => {
+    lines.push('', `${s.rank}. ${s.tier ? `[${s.tier}] ` : ''}${s.title}`);
+    lines.push(`${s.category || 'Uncategorised'} | sources: ${s.outlets_count ?? '?'} outlets | framing: ${s.stance_summary || 'no framing summary (one outlet, or none recorded)'}`);
+    lines.push(`url: ${s.url || 'n/a'}  md_url: ${s.md_url || 'n/a'}${s.post_id ? `  get_brief id: ${s.post_id}` : ''}`);
+    if (s.summary) lines.push(`summary: ${s.summary}`);
+  });
+  if (t.closing_thought) lines.push('', `Closing thought: ${t.closing_thought}`);
+  if (t.web_url) lines.push('', `web: ${t.web_url}${t.md_url ? `  md: ${t.md_url}` : ''}`);
+  return lines.join('\n');
 }
 
 /** The digest document as Markdown (used by get_digest and the digest resource). */

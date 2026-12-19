@@ -20,6 +20,9 @@ The command-line client and stdio bridge is [IndianOpinion/cli](https://github.c
 Until its first npm publish, install it from GitHub: `npm i -g github:IndianOpinion/cli` (or the site
 copy, `npm i -g https://indianopinion.org/agents/cli/latest.tgz`).
 
+This source is version 0.3.0 (`VERSION` in `src/version.js`); [CHANGELOG.md](CHANGELOG.md) lists what
+changed in each version.
+
 ## Connect
 
 | Client | Guide | Method |
@@ -38,14 +41,16 @@ copy, `npm i -g https://indianopinion.org/agents/cli/latest.tgz`).
 
 ## Tools
 
-Fifteen tools. Lists default to 10 items and cap at 25. Every tool sets a title, all four
+Seventeen tools. Lists default to 10 items and cap at 25. Every tool sets a title, all four
 annotation hints (read-only, destructive, idempotent, open-world) and an `outputSchema` that describes
 its `structuredContent`. The server is stateless, so it advertises `listChanged: false`.
 
 | Tool | Auth | What it does |
 |---|---|---|
-| `search_briefs` | public | Search published briefs by text, category and date, with cursor paging |
-| `get_brief` | public | One brief by id or article URL: summary, sources, corroboration and framing |
+| `get_today` | public | Today's ranked India stories: rank, tier, outlet count, how outlets framed it, and the brief id for `get_brief` |
+| `search_briefs` | public | Search published briefs by text, category, date, story number, outlet count or change since a time, sorted by relevance, date, importance or last update, with cursor paging |
+| `get_brief` | public | One brief by id or article URL: published and updated times, summary, each outlet by name with its framing, and sources |
+| `get_story` | public | Every brief on one running story, oldest to newest, from a brief or its story number (`cluster_id`) |
 | `signup_start` | public | Email a 6-digit sign-in code to an address |
 | `signup_verify` | public | Exchange the email and code for an account token (`ioa_...`) |
 | `get_account` | account | The signed-in account: masked email, preferences, topics followed, recent Breaking News sends |
@@ -60,15 +65,17 @@ its `structuredContent`. The server is stateless, so it advertises `listChanged:
 | `create_browser_link` | account | A one-time, 10-minute link that signs a browser in to the account page |
 | `close_account` | account | Close the account: tokens revoked, every email stopped, sign-in disabled (deactivation, not deletion) |
 
-Prompts: `morning_briefing`, `explain_framing_gap`, `watch_topic`, `tune_breaking`, `brief_my_human`.
+Prompts: `morning_briefing`, `explain_framing_gap`, `watch_topic`, `tune_breaking`, `brief_my_human`
+(`morning_briefing` and `brief_my_human` start from `get_today`, so they work without an account).
 Resources: `indianopinion://about`, `indianopinion://brief/{id}`, `indianopinion://digest/{date}`.
 
-The OpenAPI `operationId` of each REST operation equals the MCP tool name.
+The OpenAPI `operationId` of each REST operation equals the MCP tool name. `get_story` has no operation
+of its own: it reads `GET /briefs` with `cluster_id`.
 
 ## Public tools and account tools
 
-- **No sign-in.** `search_briefs`, `get_brief`, `signup_start` and `signup_verify` work on
-  `https://indianopinion.org/mcp` with no credentials.
+- **No sign-in.** `get_today`, `search_briefs`, `get_brief`, `get_story`, `signup_start` and
+  `signup_verify` work on `https://indianopinion.org/mcp` with no credentials.
 - **Bearer token.** For account tools, sign up with `signup_start` and `signup_verify` (or
   `indianopinion login` in the CLI) and send the returned token as `Authorization: Bearer ioa_...`.
   Clients that can set a header use this on `/mcp`.
@@ -97,7 +104,7 @@ token id, the outcome and the latency.
 | Scope | Limit |
 |---|---|
 | Requests to `/mcp` and `/mcp/oauth`, per IP | 120 a minute |
-| `search_briefs`, per IP | 20 a minute |
+| `search_briefs` and `get_story`, per IP (shared) | 20 a minute |
 | Account tool calls, per token | 60 a minute |
 | `/oauth/authorize` and `/oauth/register`, per IP | 30 a minute |
 | `/oauth/token` and `/oauth/revoke`, per IP | 60 a minute |

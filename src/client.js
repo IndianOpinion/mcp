@@ -9,6 +9,8 @@ export class ApiError extends Error {
     this.status = status;
     this.body = body || {};
     this.code = this.body.error || this.body.code || (status ? `http_${status}` : 'network');
+    // The WordPress-shape `code` beside `error` (io_param_disabled, io_bad_cursor, io_today_off, ...).
+    this.apiCode = typeof this.body.code === 'string' ? this.body.code : null;
     this.retryAfter = retryAfter ?? this.body.retry_after;
   }
 }
@@ -58,8 +60,160 @@ export function makeClient(env, { token, clientIp } = {}) {
   async function page(url) {
     const res = await fetchImpl(url, { headers: { Accept: 'text/html', 'User-Agent': `io-mcp/${VERSION} (+https://indianopinion.org/agents/)` }, redirect: 'follow' });
     if (!res.ok) throw new ApiError(res.status, { error: 'not_found', message: `That page answered HTTP ${res.status}.` });
+    // A redirect that left the site is not read (the id is only ever taken from the site's own page).
+    let host = null;
+    try { host = res.url ? new URL(res.url).host : null; } catch { host = null; }
+    if (host && host !== new URL(url).host) throw new ApiError(404, { error: 'not_found', message: 'That page redirects to another site.' });
     return res.text();
   }
 
   return { call, page, api };
+}
+
+// ---------------------------------------------------------------------------
+// Upstream mapping (0.3.0). Every REST parameter and field name the 0.3.0 tools
+// rely on is named here, so a rename on the origin is a change in this block
+// only. The contract is io-core seo-ai.php of 3 December 2026 (GET /today; /briefs
+// sort, view, updated_since, cluster_id, min_outlets; record fields importance,
+// updated, sources[].outlet_name). Each reader tolerates a missing field (an
+// origin from before that answers without them, and without /today) and never throws.
+// ---------------------------------------------------------------------------
+
+export const UPSTREAM = {
+  todayPath: '/today',
+  briefsPath: '/briefs',
+  // Tool argument -> /briefs query parameter.
+  briefsParams: {
+    q: 'q', category: 'category', since: 'since', until: 'until', cursor: 'cursor', limit: 'limit',
+    sort: 'sort', updated_since: 'updated_since', cluster_id: 'cluster_id', min_outlets: 'min_outlets', view: 'view',
+  },
+  compactView: 'compact',
+  sorts: ['relevance', 'newest', 'oldest', 'importance', 'updated'],
+  // The largest cluster_id the route accepts (1 to 10 digits).
+  clusterMax: 9999999999,
+  // 400 and 503 `code` values with their own handling.
+  paramDisabled: 'io_param_disabled',
+  badCursor: 'io_bad_cursor',
+  todayOff: 'io_today_off',
+  todayUnavailable: 'io_today_unavailable',
+};
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const toNum = (v) => (isNum(v) ? v : (typeof v === 'string' && /^\d{1,15}(\.\d+)?$/.test(v) ? Number(v) : null));
+const toStr = (v) => (typeof v === 'string' && v.trim() ? v : null);
+const time = (v) => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isNaN(t) ? null : t; };
+const has = (b, k) => !!b && typeof b === 'object' && Object.prototype.hasOwnProperty.call(b, k);
+
+/** /briefs query for the tool arguments `a` (undefined values are dropped by call()). */
+export function briefsQuery(a) {
+  const P = UPSTREAM.briefsParams;
+  const q = {};
+  for (const k of Object.keys(P)) if (a[k] !== undefined && a[k] !== null && a[k] !== '') q[P[k]] = a[k];
+  return q;
+}
+
+/** Outlet domain -> display name, from sources[].outlet_name (the only place the origin sends it). */
+export function outletNames(b) {
+  const m = {};
+  for (const s of [...(Array.isArray(b && b.sources) ? b.sources : []), ...(Array.isArray(b && b.stances) ? b.stances : [])]) {
+    if (s && toStr(s.outlet) && toStr(s.outlet_name) && !m[s.outlet]) m[s.outlet] = s.outlet_name;
+  }
+  return m;
+}
+
+/** "The Hindu (thehindu.com)" when a display name is known, else the domain. */
+export function outletLabel(domain, names) {
+  const n = names && names[domain];
+  return n && n !== domain ? `${n} (${domain})` : String(domain || '');
+}
+
+/**
+ * The stances of a brief record, [{outlet, stance, note?}]. A full record carries stances[]
+ * (one per outlet, with a note); a compact record has no stances, and each sources[] entry
+ * carries its outlet's stance (or null) instead.
+ */
+export function recordStances(b) {
+  if (Array.isArray(b && b.stances)) return b.stances;
+  if (Array.isArray(b && b.sources)) return b.sources.filter((s) => s && toStr(s.stance)).map((s) => ({ outlet: s.outlet, stance: s.stance }));
+  return [];
+}
+
+/**
+ * The 0.3.0 fields of a brief record, read tolerantly:
+ *   importance             0 to 100, null when the origin does not send it (or has it switched off)
+ *   modified               ISO time or null: moves on every save, so it is never shown as the update time
+ *   updated                the last real content update (ISO), null when there was none. The origin's
+ *                          `updated` field; an origin without it gives modified, but only when its
+ *                          updated_after_publish flag says there was an update
+ *   updated_after_publish  the origin's flag, else whether `updated` is set
+ *   cluster_id             number or null
+ *   outlet_count           outlet_count, else corroboration, else the number of sources
+ */
+export function briefMeta(b) {
+  const flag = b && typeof b.updated_after_publish === 'boolean' ? b.updated_after_publish : null;
+  let updated;
+  if (has(b, 'updated')) updated = toStr(b.updated);
+  else updated = flag === true ? toStr(b.modified) : null;
+  const uap = flag === true || updated !== null ? true : flag;
+  return {
+    importance: toNum(b && b.importance),
+    modified: toStr(b && b.modified),
+    updated,
+    updated_after_publish: uap,
+    cluster_id: toNum(b && b.cluster_id),
+    outlet_count: toNum(b && b.outlet_count) ?? toNum(b && b.corroboration) ?? (Array.isArray(b && b.sources) ? b.sources.length : null),
+  };
+}
+
+/**
+ * Is a brief changed after time `t` (ms), and is that a new brief or an update? null when it is
+ * neither. The origin answers updated_since on max(published, updated); an origin without the
+ * `updated` field is read on modified, the closest it has.
+ */
+export function changeSince(b, t) {
+  const pub = time(b && b.published);
+  if (pub !== null && pub > t) return 'new';
+  const upd = has(b, 'updated') ? time(b.updated) : time(b && b.modified);
+  if (upd !== null && upd > t) return 'updated';
+  return null;
+}
+
+/**
+ * GET /today (200), normalised:
+ *   { ok, date, date_label, timezone, updated, lead, closing_thought, count,
+ *     items: [ { rank, tier, title, summary, section, outlet_count, stance_summary|null,
+ *               brief_id, brief_title, url, md, json } ], web, md, permalink|null, license }
+ * stance_summary is a line of text or null (the page prints it only for two or more outlets).
+ * A missing rank is the position in the list; the origin's ranks may skip numbers (an item
+ * whose brief was unpublished is left out and the others keep their rank).
+ */
+export function normToday(d) {
+  const raw = d && Array.isArray(d.items) ? d.items : [];
+  const items = raw.filter((x) => x && typeof x === 'object').map((x, i) => ({
+    rank: toNum(x.rank) ?? i + 1,
+    tier: toStr(x.tier),
+    post_id: toNum(x.brief_id) ?? toNum(x.id) ?? toNum(x.post_id),
+    title: toStr(x.title) || toStr(x.brief_title) || '(untitled)',
+    brief_title: toStr(x.brief_title),
+    summary: toStr(x.summary) || '',
+    category: toStr(x.section),
+    outlets_count: toNum(x.outlet_count),
+    stance_summary: toStr(x.stance_summary),
+    url: toStr(x.url),
+    md_url: toStr(x.md),
+    json_url: toStr(x.json),
+  }));
+  items.sort((a, b) => a.rank - b.rank);
+  return {
+    date: toStr(d && d.date),
+    date_label: toStr(d && d.date_label),
+    updated: toStr(d && d.updated),
+    lead: toStr(d && d.lead),
+    closing_thought: toStr(d && d.closing_thought),
+    web_url: toStr(d && d.web),
+    md_url: toStr(d && d.md),
+    permalink: toStr(d && d.permalink),
+    license: toStr(d && d.license),
+    items,
+  };
 }

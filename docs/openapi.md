@@ -13,7 +13,7 @@ Import the document into any framework or product that builds tools or actions f
 
 ## Auth
 
-- Public operations (`search_briefs`, `get_brief`, `signup_start`, `signup_verify`) need none.
+- Public operations (`get_today`, `search_briefs`, `get_brief`, `signup_start`, `signup_verify`) need none.
 - Account operations take `Authorization: Bearer ioa_...`. Get the token with
   `POST /agent/start` (`{"email": "..."}`, emails a 6-digit code) and then `POST /agent/verify`
   (`{"email": "...", "code": "123456"}`), or with `indianopinion login` in the CLI. In an actions

@@ -23,7 +23,7 @@ Team and Enterprise plans: an Owner adds it under **Organization settings**, **C
 ## Public tools only
 
 If you do not want an account, add `https://indianopinion.org/mcp` instead and choose no sign-in. You
-get `search_briefs` and `get_brief`.
+get `get_today`, `search_briefs`, `get_brief` and `get_story`.
 
 ## Notes
 

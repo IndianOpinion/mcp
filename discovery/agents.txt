@@ -5,6 +5,7 @@
 # CLI and io.sh: https://indianopinion.org/agents/cli/
 # MCP server card (draft): https://indianopinion.org/.well-known/mcp/server-card.json
 # MCP with OAuth sign-in (ChatGPT and claude.ai connectors): https://indianopinion.org/mcp/oauth
+# Start with the MCP tool get_today (or GET https://indianopinion.org/wp-json/io/v1/today): today's India stories, ranked, no account.
 # Sign up with an email and the code sent to it; a new verified address gets the daily digest and Breaking News (unsubscribe stops them).
 MCP: https://indianopinion.org/mcp
 Skills: https://indianopinion.org/agents/skill/SKILL.md

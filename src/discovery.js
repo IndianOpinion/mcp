@@ -13,13 +13,13 @@ export function serverCard() {
     name: 'indianopinion',
     title: 'Indian Opinion',
     version: VERSION,
-    description: 'Indian news briefs synthesised from 600+ Indian outlets, with corroboration counts and how each outlet framed the story; the daily digest, topic alerts and Breaking News for agent accounts.',
+    description: 'Indian news briefs synthesised from 600+ Indian outlets, with corroboration counts and how each outlet framed the story: today\'s ranked stories (get_today), search, story threads and what changed since a time, all without an account; the daily digest, topic alerts and Breaking News for agent accounts.',
     websiteUrl: SITE + '/',
     documentation: DOCS,
     icons: [{ src: SITE + '/favicon.ico', mimeType: 'image/x-icon' }],
     remotes: [{ type: 'streamable-http', url: MCP_URL, supportedProtocolVersions: PROTOCOL_VERSIONS.slice(0, 2) }],
     authentication: {
-      public: ['search_briefs', 'get_brief', 'signup_start', 'signup_verify'],
+      public: ['get_today', 'search_briefs', 'get_brief', 'get_story', 'signup_start', 'signup_verify'],
       account: 'Authorization: Bearer ioa_... from the signup_verify tool (after signup_start), or OAuth 2.1 at ' + MCP_URL + '/oauth (authorization code with PKCE S256, dynamic client registration, the same email-code sign-in).',
       oauth: { resource: MCP_URL + '/oauth', protected_resource_metadata: SITE + '/.well-known/oauth-protected-resource/mcp/oauth', authorization_server: SITE + '/.well-known/oauth-authorization-server' },
     },
@@ -37,6 +37,7 @@ export function agentsTxt() {
 # CLI and io.sh: ${SITE}/agents/cli/
 # MCP server card (draft): ${SITE}/.well-known/mcp/server-card.json
 # MCP with OAuth sign-in (ChatGPT and claude.ai connectors): ${MCP_URL}/oauth
+# Start with the MCP tool get_today (or GET ${SITE}/wp-json/io/v1/today): today's India stories, ranked, no account.
 # Sign up with an email and the code sent to it; a new verified address gets the daily digest and Breaking News (unsubscribe stops them).
 MCP: ${MCP_URL}
 Skills: ${SITE}/agents/skill/SKILL.md

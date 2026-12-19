@@ -82,7 +82,8 @@ test('initialize, modern 2026-07-28 negotiation', async () => {
   const c = await connect(envFor(stub), { mode: { pin: '2026-07-28' } });
   const mark = seen.length;
   const { tools } = await c.listTools();
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, TOOL_NAMES.length);
+  assert.equal(tools.length, 17);
   const r = await c.callTool({ name: 'search_briefs', arguments: { q: 'metro' } });
   assert.ok(!r.isError, textOf(r));
   const modern = seen.slice(mark);
@@ -104,7 +105,7 @@ test('legacy handshake by hand: initialize, initialized, tools/list', async () =
   assert.match(await r.text(), /search_briefs/);
 });
 
-test('tools/list: 15 tools, titles, all four hints explicit, deterministic order', async () => {
+test('tools/list: 17 tools, titles, all four hints explicit, deterministic order', async () => {
   const c = await connect(envFor(stub));
   const { tools } = await c.listTools();
   assert.deepEqual(tools.map((t) => t.name), TOOL_NAMES);
@@ -316,8 +317,8 @@ test('discovery files, static assets and pass-through', async () => {
   const oa = await r.json();
   assert.equal(oa.openapi, '3.1.0');
   const ops = new Set();
-  for (const item of Object.values(oa.paths)) for (const op of Object.values(item)) if (op.operationId) ops.add(op.operationId);
-  for (const n of TOOL_NAMES) assert.ok(ops.has(n), `openapi operationId ${n}`);
+  for (const item of Object.values(oa.paths)) for (const op of Object.values(item)) { if (op.operationId) ops.add(op.operationId); for (const t of op['x-mcp-tools'] || []) ops.add(t); }
+  for (const n of TOOL_NAMES) assert.ok(ops.has(n), `openapi operationId or x-mcp-tools ${n}`);
   r = await f('https://indianopinion.org/agents/cli/');
   assert.match(await r.text(), /latest\.tgz/);
   r = await f('https://indianopinion.org/agents/skill/SKILL.md');

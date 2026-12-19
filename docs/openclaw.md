@@ -9,7 +9,7 @@ openclaw mcp add indianopinion --url https://indianopinion.org/mcp --transport s
 openclaw mcp doctor indianopinion --probe
 ```
 
-To limit the tools the agent sees, add `--include 'search_briefs,get_brief'`.
+To limit the tools the agent sees, add `--include 'get_today,search_briefs,get_brief,get_story'`.
 
 ## Account tools with OAuth
 

@@ -13,6 +13,10 @@ document; it is bumped with every deployable change. The format follows
   strings (or `buildServer`), which workerd refused as entrypoints ("Incorrect type for map entry 'ACCEPT_HELP'"). A
   test now checks that every named export of the entry module is a function, the only kind workerd accepts beside
   the default handler (#17).
+- The committed `public/agents/skill/SKILL.md` (served at `/agents/skill/SKILL.md`) can no longer drift from
+  the CLI unseen: `npm run check:skill` compares it with the CLI checkout's `skill/SKILL.md` and writes nothing,
+  and CI runs it before `npm run build:cli` (which overwrites the copy) against the latest CLI release instead
+  of the CLI's main branch.
 
 ## [0.3.1] - 2026-12-15
 

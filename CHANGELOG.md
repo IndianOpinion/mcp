@@ -33,6 +33,12 @@ document; it is bumped with every deployable change. The format follows
   of "POST follow", "POST follow_suggestion" and "DELETE unfollow", which were neither tools nor REST routes. The
   text line and `structuredContent.next` now share one rel-to-tool table, and a test checks that every tool it
   names exists (#25).
+- Brief headers label their two numbers: "corroboration: 2 outlets | framing across 3 sources: ..." instead of
+  "2 outlets | framing: ...". Corroboration counts independent outlets and the tally counts every source with a
+  framing label, so they differ when an outlet is not counted as independent, and the old wording read as a
+  contradiction. Same wording in `get_brief`, `search_briefs`, `get_story`, `get_digest` and the digest resource;
+  `get_today` says "corroboration: N outlets" beside its framing summary. One outlet is "1 outlet". The number
+  shown is unchanged (#26).
 
 ## [0.3.1] - 2026-12-15
 

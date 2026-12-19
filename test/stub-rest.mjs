@@ -53,6 +53,12 @@ const BRIEFS = [
   brief(99730, 'Monsoon withdraws from north-west India', 'India', '2026-10-01T06:30:00Z', { keywords: ['IMD', 'monsoon'] }),
 ];
 
+// Served by /brief/{id} only, never listed: corroboration 2 while three sources carry a
+// framing label (one outlet is not counted as independent), as in #26.
+const UNLISTED = [
+  brief(954304, 'Strong El Nino raises flood risk across the Hindu Kush Himalaya', 'World', '2026-09-30T08:00:00Z', { corroboration: 2 }),
+];
+
 function digestDoc(site) {
   return {
     ok: true, date: '2026-10-02', subject: 'Today in India, 2 October: Bengaluru Metro opens',
@@ -151,7 +157,7 @@ export async function startStub({ agentLive = true, briefsNative = false, briefs
     }
     let m = p.match(/^\/wp-json\/io\/v1\/brief\/(\d+)$/);
     if (m) {
-      const b = BRIEFS.find((x) => x.id === Number(m[1]));
+      const b = BRIEFS.find((x) => x.id === Number(m[1])) || UNLISTED.find((x) => x.id === Number(m[1]));
       return b ? send(200, b) : send(404, { code: 'io_not_found', message: 'No such article.', data: { status: 404 } });
     }
 

@@ -7,8 +7,8 @@
 import { z } from 'zod';
 import { ApiError, UPSTREAM, briefsQuery, briefMeta, changeSince, outletNames, outletLabel, normToday } from './client.js';
 import {
-  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, framingText, digestMarkdown,
-  todayMarkdown, timesText, REL_TO_TOOL,
+  nextLine, compactBrief, briefListText, b64urlEncode, b64urlDecode, summary, framingCounts, digestMarkdown,
+  todayMarkdown, timesText, REL_TO_TOOL, countsText,
 } from './render.js';
 
 export const LIMIT_DEFAULT = 10;
@@ -498,7 +498,7 @@ export function registerTools(server, ctx) {
     const updated = m.updated ? `updated ${m.updated}` : (m.updated_after_publish ? 'updated after publication' : (m.updated_after_publish === false ? 'not updated since publication' : ''));
     const lines = [
       `# ${b.title}`,
-      `${b.section || ''} | ${timesText({ published: b.published })}${updated ? ` | ${updated}` : ''} | ${rec.outlets_count} outlets${m.importance !== null ? ` | importance: ${m.importance}` : ''} | framing: ${framingText(rec.framing)}`,
+      `${b.section || ''} | ${timesText({ published: b.published })}${updated ? ` | ${updated}` : ''}${m.importance !== null ? ` | importance: ${m.importance}` : ''} | ${countsText(rec.outlets_count, rec.framing)}`,
       `url: ${b.url}`, `md_url: ${rec.md_url || 'n/a'}`, `cite: ${rec.cite}`,
     ];
     if (m.cluster_id) lines.push(`story: ${m.cluster_id} (get_story for the whole thread)`);

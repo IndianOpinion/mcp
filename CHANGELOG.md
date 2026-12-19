@@ -22,6 +22,10 @@ document; it is bumped with every deployable change. The format follows
   "The 5 top briefs by importance, published after ..." with a sort), a search by `q`, `category`, `cluster_id`,
   `min_outlets` or `updated_since` names the window next to those filters, and an empty window says no briefs
   were published in it. The disclaimer stays for a call with no filter at all (#18).
+- `search_briefs` refuses an empty or inverted window (`until` at or before `since`) with a tool error naming both
+  values, before any REST call, including when the window comes from a cursor. `since`, `until` and
+  `updated_since` must be ISO 8601 dates or times (`2026-10-02`, `2026-10-02T05:30:00Z`, an offset allowed):
+  `since: "1"` or `2026-02-30` was read leniently and forwarded raw, and is now refused the same way (#20).
 
 ## [0.3.1] - 2026-12-15
 

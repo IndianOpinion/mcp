@@ -26,6 +26,8 @@ jobs:
         env:
           IO_CLI_DIR: ${{ github.workspace }}/cli
       - run: npm test
+      - name: Bundle the Worker (dry run, no account)
+        run: npm run check
       - name: Discovery files match the code
         run: |
           node --input-type=module -e "

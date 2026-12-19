@@ -17,6 +17,11 @@ document; it is bumped with every deployable change. The format follows
   the CLI unseen: `npm run check:skill` compares it with the CLI checkout's `skill/SKILL.md` and writes nothing,
   and CI runs it before `npm run build:cli` (which overwrites the copy) against the latest CLI release instead
   of the CLI's main branch.
+- `search_briefs` with only `since` or `until` no longer says "nothing was filtered": the header names the window
+  ("The 3 latest briefs published after ... (no q or category given, so only the date window was applied)", or
+  "The 5 top briefs by importance, published after ..." with a sort), a search by `q`, `category`, `cluster_id`,
+  `min_outlets` or `updated_since` names the window next to those filters, and an empty window says no briefs
+  were published in it. The disclaimer stays for a call with no filter at all (#18).
 
 ## [0.3.1] - 2026-12-15
 

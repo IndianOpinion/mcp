@@ -405,16 +405,25 @@ export function registerTools(server, ctx) {
     }
     const list = items.map((b) => compactBrief(b, api, usT !== null ? changeSince(b, usT) || 'updated' : undefined));
     const plural = (n) => `${n} brief${n === 1 ? '' : 's'}`;
+    // The header names every filter that was applied (#18): the date window counts, so "nothing was
+    // filtered" is only for a call with no q, category, since, until, updated_since, cluster_id or
+    // min_outlets. The order is named after the list (Sorted by ...).
     const where = `${state.q ? ` for "${state.q}"` : ''}${state.c ? ` in ${state.c}` : ''}${state.k ? ` in story ${state.k}` : ''}${state.mo ? ` with at least ${state.mo} outlets` : ''}${state.us ? ` changed since ${state.us}` : ''}`;
+    const dates = state.s && state.u ? `after ${state.s} and before ${state.u}` : state.s ? `after ${state.s}` : state.u ? `before ${state.u}` : '';
+    const published = dates ? `, published ${dates}` : '';
     let header;
     if (!list.length) {
-      header = `No published briefs matched${where || ' those filters'}. ${native ? 'Try fewer words or a wider window.' : 'This search covers the newest 100 briefs; try fewer words or a wider window.'}`;
-    } else if (state.q || state.c || state.k || state.mo || state.us) {
-      header = `${plural(list.length)}${where}.`;
+      const what = where ? `No published briefs matched${where}${published}.` : (dates ? `No briefs were published ${dates}.` : 'No published briefs matched those filters.');
+      header = `${what} ${native ? 'Try fewer words or a wider window.' : 'This search covers the newest 100 briefs; try fewer words or a wider window.'}`;
+    } else if (where) {
+      header = `${plural(list.length)}${where}${published}.`;
       if (state.us) {
         const n = list.filter((b) => b.change === 'new').length;
         header += ` ${n} new, ${list.length - n} updated.`;
       }
+    } else if (dates) {
+      const s = list.length === 1 ? '' : 's';
+      header = `${applied === 'newest' ? `The ${list.length} latest brief${s}` : `The ${list.length} top brief${s} by ${applied},`} published ${dates} (no q or category given, so only the date window was applied).`;
     } else if (applied !== 'newest') {
       header = `The ${list.length} top brief${list.length === 1 ? '' : 's'} by ${applied} (no q or category given, so nothing was filtered; add since to bound the window).`;
     } else {

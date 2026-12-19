@@ -23,6 +23,19 @@ const SLUG_RE = /^\/?[a-z0-9]+(?:-[a-z0-9]+)+\/?$/;
 // is left as it is, so the schema still rejects it with its usual message.
 const numericString = (v) => (typeof v === 'string' && /^\s*\d{1,12}\s*$/.test(v) ? Number(v.trim()) : v);
 
+// An ISO 8601 date or date-time as since, until and updated_since take it: 2026-10-02, or
+// 2026-10-02T05:30, 2026-10-02T05:30:00Z, 2026-10-02T11:00:00+05:30 (seconds, fraction and offset
+// optional). Date.parse alone is too lenient: it reads "1" as the year 2001 and 2026-02-30 as
+// 2 March, and the origin would get the raw value (#20).
+const ISO_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/i;
+export function isIsoTime(v) {
+  const m = typeof v === 'string' ? v.match(ISO_TIME_RE) : null;
+  if (!m) return false;
+  const [y, mo, d, h = 0, mi = 0, sec = 0] = m.slice(1).map((x) => (x === undefined ? undefined : Number(x)));
+  if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return false;
+  return h <= 23 && mi <= 59 && sec <= 59 && !Number.isNaN(Date.parse(v));
+}
+
 const ann = (title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint) => ({ title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint });
 
 // Output schemas: the structuredContent of a successful call (error results carry
@@ -328,7 +341,14 @@ export function registerTools(server, ctx) {
       };
     }
     const names = { s: 'since', u: 'until', us: 'updated_since' };
-    for (const k of ['s', 'u', 'us']) if (state[k] && Number.isNaN(Date.parse(state[k]))) return fail(`${names[k]} must be an ISO 8601 time such as 2026-10-02T00:00:00Z; you sent "${state[k]}".`);
+    // Checked here, after a cursor is read, so a cursor's window is checked the same way.
+    for (const k of ['s', 'u', 'us']) {
+      if (state[k] && !isIsoTime(state[k])) return fail(`${names[k]} must be an ISO 8601 time such as 2026-10-02T00:00:00Z (or a date, 2026-10-02); you sent "${String(state[k]).slice(0, 40)}".`, { ok: false, error: 'invalid_field', field: names[k] });
+    }
+    // An empty or inverted window can match nothing; say so rather than answer "no briefs" (#20).
+    if (state.s && state.u && Date.parse(state.u) <= Date.parse(state.s)) {
+      return fail(`until must be later than since; you sent since "${state.s}" and until "${state.u}". Swap them or widen the window.`, { ok: false, error: 'invalid_field', field: 'until' });
+    }
     const filtering = !!(state.q || state.c || state.u || state.us || state.k || state.mo);
     // Since 17 October 2026 the REST route takes q, category, until and cursor itself and
     // answers next_cursor, so ask for one page of the size wanted. An origin without that support

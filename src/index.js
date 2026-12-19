@@ -26,7 +26,7 @@ import { registerResources } from './resources.js';
 import { serverCard, agentsTxt, cliIndex, SERVER_CARD_PATHS } from './discovery.js';
 import { VERSION, DOCS } from './version.js';
 
-export const INSTRUCTIONS = `Indian Opinion publishes short briefs on Indian news, each synthesised by AI from several Indian outlets, with a corroboration count and how each outlet framed the story.
+const INSTRUCTIONS = `Indian Opinion publishes short briefs on Indian news, each synthesised by AI from several Indian outlets, with a corroboration count and how each outlet framed the story.
 - For "what matters in India today", call get_today first: today's stories ranked by importance, with outlet counts and framing. No account needed.
 - Then get_brief for one story's sources and outlets, get_story for how a running story developed (oldest to newest), and search_briefs for anything else (relevance-ranked with q; sort by importance or updated; updated_since for what changed since a time, flagged new or updated).
 - Cite the outlet for a primary claim and Indian Opinion for the synthesis, with the article url.
@@ -48,7 +48,7 @@ function text(body, status = 200, type = 'text/plain; charset=utf-8', extra = {}
   return new Response(body, { status, headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=300', ...CORS, ...extra } });
 }
 
-export function buildServer(env, auth, clientIp) {
+function buildServer(env, auth, clientIp) {
   const client = makeClient(env, { token: auth.kind === 'bearer' ? auth.token : undefined, clientIp });
   const limiter = async (tool) => {
     try {
@@ -116,7 +116,7 @@ async function serveMcp(request, env, ctx) {
 // The 2025 handshake (initialize, then requests without per-request _meta) answers a request as
 // one SSE event, and the SDK refuses a POST whose Accept lacks either type with a bare 406. The
 // status and JSON-RPC shape stay as they are; the message says exactly what to send.
-export const ACCEPT_HELP = 'Not Acceptable: send the header "Accept: application/json, text/event-stream" (both types) with every POST; the answer to a request is one SSE event, "data: {...}". A client that speaks MCP 2026-07-28 (header MCP-Protocol-Version: 2026-07-28 and the per-request _meta) gets plain JSON instead.';
+const ACCEPT_HELP = 'Not Acceptable: send the header "Accept: application/json, text/event-stream" (both types) with every POST; the answer to a request is one SSE event, "data: {...}". A client that speaks MCP 2026-07-28 (header MCP-Protocol-Version: 2026-07-28 and the per-request _meta) gets plain JSON instead.';
 async function notAcceptable(res) {
   let id = null;
   try { const j = await res.json(); if (j && j.id !== undefined) id = j.id; } catch { /* keep null */ }

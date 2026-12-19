@@ -20,8 +20,9 @@ The command-line client and stdio bridge is [IndianOpinion/cli](https://github.c
 Until its first npm publish, install it from GitHub: `npm i -g github:IndianOpinion/cli` (or the site
 copy, `npm i -g https://indianopinion.org/agents/cli/latest.tgz`).
 
-This source is version 0.3.0 (`VERSION` in `src/version.js`); [CHANGELOG.md](CHANGELOG.md) lists what
-changed in each version.
+This source is version 0.3.1 (`VERSION` in `src/version.js`), the version `https://indianopinion.org/mcp`
+has served since 17 December 2026; [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+[server.json](server.json) is the server's entry in the MCP Registry (`org.indianopinion/news`).
 
 ## Connect
 
@@ -49,7 +50,7 @@ its `structuredContent`. The server is stateless, so it advertises `listChanged:
 |---|---|---|
 | `get_today` | public | Today's ranked India stories: rank, tier, outlet count, how outlets framed it, and the brief id for `get_brief` |
 | `search_briefs` | public | Search published briefs by text, category, date, story number, outlet count or change since a time, sorted by relevance, date, importance or last update, with cursor paging |
-| `get_brief` | public | One brief by id or article URL: published and updated times, summary, each outlet by name with its framing, and sources |
+| `get_brief` | public | One brief by id, article URL or slug: published and updated times, summary, each outlet by name with its framing, and sources |
 | `get_story` | public | Every brief on one running story, oldest to newest, from a brief or its story number (`cluster_id`) |
 | `signup_start` | public | Email a 6-digit sign-in code to an address |
 | `signup_verify` | public | Exchange the email and code for an account token (`ioa_...`) |
@@ -93,7 +94,8 @@ the default rule); `unsubscribe` with `all` stops both. `close_account` closes t
 deactivation, not deletion: the account record is kept, deactivated, under the retention terms of
 https://indianopinion.org/privacy-policy/, and erasure or reopening is by email to
 hello@indianopinion.org. Tokens are never logged; each tool call logs only the tool name, the public
-token id, the outcome and the latency.
+token id, the outcome, the error code and HTTP status of a failed call (a fixed code, never the message
+or the caller's arguments) and the latency.
 
 `resources/read` failures are JSON-RPC errors: a malformed id or date, or a missing brief or digest, is
 "resource not found" (-32602, as the 2026-07-28 spec requires); a missing token on

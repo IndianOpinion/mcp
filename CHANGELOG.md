@@ -5,6 +5,22 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.1] - 2026-12-15
+
+Small fixes from a week of tool-call logs: most failed calls were agents sending an article slug or a
+story number as text, and the log said only that a call failed, not why. No new tool, no REST change.
+
+### Changed
+
+- `get_brief` and `get_story`: `id_or_url` also takes a bare article slug (`supreme-court-urges-more-nia-ndps-special-courts`,
+  slashes around it allowed), read as `/<slug>/` on the site, and an `indianopinion.org/...` URL without
+  `https://`. Words that are none of these get a hint naming all three forms.
+- `get_story` and `search_briefs`: `cluster_id` may be a string of digits (`"299268"`). The advertised
+  schema still says integer; anything that is not digits is refused as before.
+- The tool log line gains `err` (the error code of a failed call: `missing_token`, `rate_limited`, the
+  REST code, or `bad_input` for a refused argument) and `status` (the origin's HTTP status). Never the
+  message text or the caller's arguments.
+
 ## [0.3.0] - 2026-12-03
 
 An agent without an account can now get a ranked answer to "what matters in India today", follow one

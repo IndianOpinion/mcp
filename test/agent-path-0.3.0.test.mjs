@@ -603,7 +603,7 @@ test('instructions, prompts, the about resource and discovery name get_today fir
   assert.match(rr.contents[0].text, /## Start here\n\n- get_today/);
   await c.close();
   assert.deepEqual(serverCard().authentication.public.slice(0, 4), ['get_today', 'search_briefs', 'get_brief', 'get_story']);
-  assert.equal(serverCard().version, '0.3.0');
+  assert.equal(serverCard().version, '0.3.1');
   assert.match(agentsTxt(), /get_today/);
 });
 

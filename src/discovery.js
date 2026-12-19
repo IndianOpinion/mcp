@@ -32,6 +32,7 @@ export function serverCard() {
 export function agentsTxt() {
   return `# agents.txt for indianopinion.org
 # Draft format (agents-txt.com, community draft v1.0); details live in each linked document.
+# Daily digest, the latest always at one address: ${SITE}/today/ (Markdown twin: ${SITE}/today.md), refreshed about every two hours from 06:00 to 23:30 IST; no account.
 # Guide for agents: ${DOCS}  (Markdown twin: ${SITE}/agents.md)
 # REST API, OpenAPI 3.1: ${SITE}/agents/openapi.json
 # CLI and io.sh: ${SITE}/agents/cli/

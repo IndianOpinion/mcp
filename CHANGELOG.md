@@ -29,6 +29,10 @@ document; it is bumped with every deployable change. The format follows
 - The `explain_framing_gap` prompt sends a story given as a URL, article slug or post id straight to `get_brief`
   (the forms `get_brief` takes), with a search as the fallback, instead of a keyword search that matched nothing.
   Words still search first, with a hint to try other keywords when nothing matches (#21).
+- The "Next:" line of `list_topics` and `follow_topic` names the `follow_topic` and `unfollow_topic` tools instead
+  of "POST follow", "POST follow_suggestion" and "DELETE unfollow", which were neither tools nor REST routes. The
+  text line and `structuredContent.next` now share one rel-to-tool table, and a test checks that every tool it
+  names exists (#25).
 
 ## [0.3.1] - 2026-12-15
 

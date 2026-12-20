@@ -62,7 +62,8 @@ document; it is bumped with every deployable change. The format follows
   already did (#23).
 - The search cursor's base64url helpers use `TextEncoder` and a strict `TextDecoder` instead of the deprecated
   `escape` and `unescape`; a cursor whose bytes are not valid UTF-8 is still refused (#23).
-- `.gitignore` also ignores `*.tgz` and the `.vscode/` and `.idea/` folders (#23).
+- `.gitignore` also ignores `*.tgz` and the `.vscode/` and `.idea/` folders (#23), and editor swap and backup files
+  (`*.swp`, `*.swo`, `*~`) (#22).
 
 ## [0.3.1] - 2026-12-15
 

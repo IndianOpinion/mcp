@@ -4,8 +4,6 @@ The Indian Opinion MCP server gives AI agents and assistants Indian news briefs 
 Indian outlets, with corroboration counts and how each outlet framed the story, plus the daily digest, topic
 alerts and Breaking News for agent accounts.
 
-[![Listed on HookMCP](https://hookmcp.com/badge.svg)](https://hookmcp.com)
-
 | Endpoint | For |
 |---|---|
 | `https://indianopinion.org/mcp` | Any MCP client over Streamable HTTP. Public tools need no sign-in; account tools take `Authorization: Bearer ioa_...` |

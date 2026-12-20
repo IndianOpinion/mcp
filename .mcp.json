@@ -1,8 +1,8 @@
 {
-    "mcpServers": {
-          "indian-opinion": {
-                  "type": "http",
-                  "url": "https://indianopinion.org/mcp"
-          }
+  "mcpServers": {
+    "indian-opinion": {
+      "type": "http",
+      "url": "https://indianopinion.org/mcp"
     }
+  }
 }

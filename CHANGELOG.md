@@ -7,6 +7,11 @@ document; it is bumped with every deployable change. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Listing manifests for agent directories: `.grok-plugin/plugin.json`, `.mcp.json` and `gemini-extension.json`
+  point Grok, MCP clients that read `.mcp.json`, and Gemini CLI at `https://indianopinion.org/mcp`.
+
 ### Fixed
 
 - `npm run dev` starts from a clean checkout: `src/index.js` no longer exports the `INSTRUCTIONS` and `ACCEPT_HELP`

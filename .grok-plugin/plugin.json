@@ -1,0 +1,11 @@
+{
+    "name": "indian-opinion",
+    "version": "0.3.1",
+    "description": "Indian news briefs synthesised from 600+ outlets, with corroboration counts and per-outlet framing.",
+    "author": {
+          "name": "Indian Opinion"
+    },
+    "homepage": "https://indianopinion.org/",
+    "license": "MIT",
+    "keywords": ["news", "india", "mcp", "briefs"]
+}

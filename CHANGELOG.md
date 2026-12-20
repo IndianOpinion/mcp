@@ -55,6 +55,15 @@ document; it is bumped with every deployable change. The format follows
   `structuredContent`, and if the token or link itself has the wrong type, the error still shows it (#27).
 - OpenAPI: `BreakingEvent.sources` items are described as `{outlet, headline}` (#27).
 
+### Changed
+
+- Responses that carry the CORS headers (the discovery files, the 405 and 413 answers, the rate-limit answer and
+  the OAuth JSON endpoints) also send `X-Content-Type-Options: nosniff`, as the static assets and sign-in pages
+  already did (#23).
+- The search cursor's base64url helpers use `TextEncoder` and a strict `TextDecoder` instead of the deprecated
+  `escape` and `unescape`; a cursor whose bytes are not valid UTF-8 is still refused (#23).
+- `.gitignore` also ignores `*.tgz` and the `.vscode/` and `.idea/` folders (#23).
+
 ## [0.3.1] - 2026-12-15
 
 Small fixes from a week of tool-call logs: most failed calls were agents sending an article slug or a

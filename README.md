@@ -49,7 +49,7 @@ its `structuredContent`. The server is stateless, so it advertises `listChanged:
 | Tool | Auth | What it does |
 |---|---|---|
 | `get_today` | public | Today's ranked India stories: rank, tier, outlet count, how outlets framed it, and the brief id for `get_brief` |
-| `search_briefs` | public | Search published briefs by text, category, date, story number, outlet count or change since a time, sorted by relevance, date, importance or last update, with cursor paging |
+| `search_briefs` | public | Search published briefs by text, category, date, story number, outlet count or change since a time, sorted by relevance, date, importance or last update. Pass the cursor alone to continue, or omit it to change filters or sort. |
 | `get_brief` | public | One brief by id, article URL or slug: published and updated times, summary, each outlet by name with its framing, and sources |
 | `get_story` | public | Every brief on one running story, oldest to newest, from a brief or its story number (`cluster_id`) |
 | `signup_start` | public | Email a 6-digit sign-in code to an address |

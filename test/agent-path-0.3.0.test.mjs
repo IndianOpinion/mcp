@@ -385,6 +385,27 @@ test('search_briefs: the origin default sorts are reported, oldest is accepted, 
   await c.close();
 });
 
+test('search_briefs: a repeated default sort and equivalent filters can resume a current cursor', async (t) => {
+  const { env, requests } = upstream();
+  const c = await connect(env);
+  t.after(() => c.close());
+  const search = (args) => c.callTool({ name: 'search_briefs', arguments: args });
+  const first = await search({ updated_since: '2026-12-02T12:00:00Z', limit: 1 });
+  const cursor = first.structuredContent.next_cursor;
+  assert.ok(cursor);
+  const before = requests.length;
+  const conflict = await search({ cursor, sort: 'newest' });
+  assert.equal(conflict.isError, true);
+  assert.match(textOf(conflict), /sort/);
+  assert.equal(conflict.structuredContent.error, 'cursor_mismatch');
+  assert.deepEqual(conflict.structuredContent.fields, ['sort']);
+  assert.equal(requests.length, before);
+  const next = await search({ cursor, updated_since: '2026-12-02T13:00:00+01:00', sort: 'updated', limit: 2 });
+  assert.ok(!next.isError, textOf(next));
+  assert.equal(next.structuredContent.sort, 'updated');
+  assert.equal(next.structuredContent.items[0].post_id, 503);
+});
+
 test('search_briefs: updated_since uses the real update time, flags new or updated, and the cursor keeps every filter', async () => {
   const { env, requests } = upstream();
   const c = await connect(env);

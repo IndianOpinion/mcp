@@ -407,16 +407,17 @@ export function registerTools(server, ctx) {
       cluster_id: z.preprocess(numericString, z.number().int().min(1).max(UPSTREAM.clusterMax)).optional().describe('Only briefs of one running story: the story number shown in results (oldest first unless sort says otherwise). get_story gives the latest of the thread.'),
       min_outlets: z.number().int().min(1).max(100).optional().describe('Only briefs reported by at least this many independent outlets.'),
       limit: limitSchema,
-      cursor: z.string().max(4000).optional().describe('Opaque cursor from a previous call (next_cursor) to get the next page; it keeps the filters and sort of that call.'),
+      cursor: z.string().max(4000).optional().describe('Pass next_cursor alone or repeat the same filters and sort. To change them, omit cursor. The page size may change.'),
     }).strict(),
     outputSchema: OUTPUT_SCHEMAS.search_briefs,
     annotations: ann('Search Indian Opinion briefs', true, false, true, false),
   }, wrap('search_briefs', false, async (a) => {
     const limit = a.limit || LIMIT_DEFAULT;
+    const names = { q: 'q', c: 'category', s: 'since', u: 'until', us: 'updated_since', so: 'sort', k: 'cluster_id', mo: 'min_outlets' };
     let state = { o: 0, q: a.q, c: a.category, s: a.since, u: a.until, us: a.updated_since, so: a.sort, k: a.cluster_id, mo: a.min_outlets };
     if (a.cursor) {
       const d = b64urlDecode(a.cursor);
-      if (!d || typeof d !== 'object' || Array.isArray(d)) return fail('That cursor is not one this server issued. Call search_briefs again without cursor.');
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return fail('That cursor is not one this server issued. Call search_briefs again without cursor.', { ok: false, error: 'bad_cursor', status: 400, field: 'cursor' });
       // A cursor is caller input: keep only the fields this server writes, with their types.
       const sv = (v) => (typeof v === 'string' && v.length <= 400 ? v : undefined);
       const nv = (v) => (Number.isInteger(v) && v >= 0 && v <= UPSTREAM.clusterMax ? v : undefined);
@@ -424,8 +425,22 @@ export function registerTools(server, ctx) {
         o: nv(d.o) || 0, native: sv(d.native), q: sv(d.q), c: sv(d.c), s: sv(d.s), u: sv(d.u), us: sv(d.us),
         so: UPSTREAM.sorts.includes(d.so) ? d.so : undefined, k: nv(d.k) || undefined, mo: nv(d.mo) || undefined,
       };
+      // Omitted arguments inherit the cursor. Never silently discard a different search.
+      // Older cursors did not record the origin's default order.
+      const sort = state.so || (UPSTREAM.sorts.includes(d.order) ? d.order : undefined)
+        || (!state.native ? 'newest' : state.q ? 'relevance' : state.us ? 'updated' : state.k ? 'oldest' : 'newest');
+      const conflicts = [];
+      for (const [key, field] of Object.entries(names)) {
+        const value = a[field];
+        if (value === undefined || value === (key === 'so' ? sort : state[key])) continue;
+        if (['s', 'u', 'us'].includes(key) && isIsoTime(value) && Date.parse(value) === Date.parse(state[key])) continue;
+        conflicts.push(field);
+      }
+      if (conflicts.length) {
+        const list = conflicts.join(', ');
+        return fail(`The cursor does not match ${list}. Call search_briefs again without cursor to change ${conflicts.length > 1 ? 'them' : list}.`, { ok: false, error: 'cursor_mismatch', status: 400, fields: conflicts });
+      }
     }
-    const names = { s: 'since', u: 'until', us: 'updated_since' };
     // Checked here, after a cursor is read, so a cursor's window is checked the same way.
     for (const k of ['s', 'u', 'us']) {
       if (state[k] && !isIsoTime(state[k])) return fail(`${names[k]} must be an ISO 8601 time such as 2026-10-02T00:00:00Z (or a date, 2026-10-02); you sent "${String(state[k]).slice(0, 40)}".`, { ok: false, error: 'invalid_field', field: names[k] });
@@ -484,7 +499,7 @@ export function registerTools(server, ctx) {
         items = items.slice(0, limit);
         nat = keysetCursor(items[items.length - 1]) || nat;
       }
-      if (nat) nextCursor = b64urlEncode({ native: nat, q: state.q, c: state.c, s: state.s, u: state.u, us: state.us, so: state.so, k: state.k, mo: state.mo });
+      if (nat) nextCursor = b64urlEncode({ native: nat, q: state.q, c: state.c, s: state.s, u: state.u, us: state.us, so: state.so, order: applied, k: state.k, mo: state.mo });
       items = recheck(items);
     } else {
       if (state.q) {

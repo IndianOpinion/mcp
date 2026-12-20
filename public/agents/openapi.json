@@ -329,7 +329,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Opaque `next_cursor` from an earlier answer: the next page under the same sort, stable while new briefs arrive. Wins over `page`. A cursor this route did not issue, or one sent with a different `sort` than it was issued for: 400 (`code` io_bad_cursor)."
+      "description": "Opaque `next_cursor` from an earlier answer: the next page under the same sort, stable while new briefs arrive. Wins over `page`. A cursor this route did not issue, or one sent with a different `sort` than it was issued for: 400 (`code` io_bad_cursor). The MCP `search_briefs` tool wraps this cursor with the original filters and rejects conflicting arguments; omit its cursor to start a different search."
      }
     ],
     "x-mcp-tools": [

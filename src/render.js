@@ -162,7 +162,8 @@ export function b64urlDecode(str) {
     const b = str.replace(/-/g, '+').replace(/_/g, '/');
     const raw = atob(b);
     const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes));
+    // fatal: bytes that are not valid UTF-8 throw (so the cursor is refused), as decodeURIComponent did.
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     return null;
   }

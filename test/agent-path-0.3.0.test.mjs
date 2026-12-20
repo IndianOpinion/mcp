@@ -397,6 +397,8 @@ test('search_briefs: a repeated default sort and equivalent filters can resume a
   const conflict = await search({ cursor, sort: 'newest' });
   assert.equal(conflict.isError, true);
   assert.match(textOf(conflict), /sort/);
+  assert.equal(conflict.structuredContent.error, 'cursor_mismatch');
+  assert.deepEqual(conflict.structuredContent.fields, ['sort']);
   assert.equal(requests.length, before);
   const next = await search({ cursor, updated_since: '2026-12-02T13:00:00+01:00', sort: 'updated', limit: 2 });
   assert.ok(!next.isError, textOf(next));

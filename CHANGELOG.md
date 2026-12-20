@@ -9,6 +9,11 @@ document; it is bumped with every deployable change. The format follows
 
 ### Fixed
 
+- `search_briefs` resumed with a cursor and a conflicting argument fails with `structuredContent.error`
+  `cursor_mismatch`, `status` 400 and `fields` listing every argument that conflicts, so a client can branch on
+  the code instead of reading the message (#46).
+- `search_briefs` given a cursor this server did not issue fails with `structuredContent.error` `bad_cursor`,
+  `status` 400 and `field` `cursor`, instead of an error with no code (#46).
 - `npm run dev` starts from a clean checkout: `src/index.js` no longer exports the `INSTRUCTIONS` and `ACCEPT_HELP`
   strings (or `buildServer`), which workerd refused as entrypoints ("Incorrect type for map entry 'ACCEPT_HELP'"). A
   test now checks that every named export of the entry module is a function, the only kind workerd accepts beside

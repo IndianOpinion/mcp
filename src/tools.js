@@ -340,7 +340,7 @@ export function registerTools(server, ctx) {
     let state = { o: 0, q: a.q, c: a.category, s: a.since, u: a.until, us: a.updated_since, so: a.sort, k: a.cluster_id, mo: a.min_outlets };
     if (a.cursor) {
       const d = b64urlDecode(a.cursor);
-      if (!d || typeof d !== 'object' || Array.isArray(d)) return fail('That cursor is not one this server issued. Call search_briefs again without cursor.');
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return fail('That cursor is not one this server issued. Call search_briefs again without cursor.', { ok: false, error: 'bad_cursor', status: 400, field: 'cursor' });
       // A cursor is caller input: keep only the fields this server writes, with their types.
       const sv = (v) => (typeof v === 'string' && v.length <= 400 ? v : undefined);
       const nv = (v) => (Number.isInteger(v) && v >= 0 && v <= UPSTREAM.clusterMax ? v : undefined);
@@ -352,11 +352,16 @@ export function registerTools(server, ctx) {
       // Older cursors did not record the origin's default order.
       const sort = state.so || (UPSTREAM.sorts.includes(d.order) ? d.order : undefined)
         || (!state.native ? 'newest' : state.q ? 'relevance' : state.us ? 'updated' : state.k ? 'oldest' : 'newest');
+      const conflicts = [];
       for (const [key, field] of Object.entries(names)) {
         const value = a[field];
         if (value === undefined || value === (key === 'so' ? sort : state[key])) continue;
         if (['s', 'u', 'us'].includes(key) && isIsoTime(value) && Date.parse(value) === Date.parse(state[key])) continue;
-        return fail(`The cursor does not match ${field}. Call search_briefs again without cursor to change ${field}.`, { ok: false, error: 'invalid_field', field });
+        conflicts.push(field);
+      }
+      if (conflicts.length) {
+        const list = conflicts.join(', ');
+        return fail(`The cursor does not match ${list}. Call search_briefs again without cursor to change ${conflicts.length > 1 ? 'them' : list}.`, { ok: false, error: 'cursor_mismatch', status: 400, fields: conflicts });
       }
     }
     // Checked here, after a cursor is read, so a cursor's window is checked the same way.

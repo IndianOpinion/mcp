@@ -39,7 +39,7 @@ export function registerPrompts(server) {
     title: 'Tune Breaking News to a daily volume',
     description: 'Pick a Breaking News composite and threshold that would have sent about the number of emails a day I want, using the last 7 days.',
     argsSchema: z.object({ target_per_day: z.string().optional().describe('Emails a day wanted, for example 1.') }),
-  }, ({ target_per_day }) => msg(`Call list_breaking with days 7 and limit 25. Using the composites of each event, find the composite (min, mean, geo or breaking) and threshold that would have sent about ${target_per_day || '1'} a day over those 7 days. Show the evidence (how many would have sent at your chosen rule and at neighbouring thresholds). Ask me to confirm, then apply it with update_preferences (breaking.composite, breaking.threshold, and max_per_day if needed) and report the saved rule.`));
+  }, ({ target_per_day }) => msg(`Call list_breaking with days 7 and limit 25, then call it again with only the cursor it returns (next_cursor) until next_cursor is null, so you have every event of the 7 days (total_events says how many there are). If you stop before the last page, say how many of total_events your estimate rests on. Using the composites of each event, find the composite (min, mean, geo or breaking) and threshold that would have sent about ${target_per_day || '1'} a day over those 7 days. Show the evidence (how many would have sent at your chosen rule and at neighbouring thresholds). Ask me to confirm, then apply it with update_preferences (breaking.composite, breaking.threshold, and max_per_day if needed) and report the saved rule.`));
 
   server.registerPrompt('brief_my_human', {
     title: 'Write a short note for my human',

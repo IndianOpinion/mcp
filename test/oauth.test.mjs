@@ -64,7 +64,9 @@ async function authorize(env, client, { challenge, code = GOOD_CODE, state = 'st
   assert.equal(r1.status, 200);
   assert.equal(r1.headers.get('X-Frame-Options'), 'DENY');
   const html = await r1.text();
-  assert.match(html, /Connect Claude to Indian Opinion/);
+  // The redirect host is the thing being authorised; the client-chosen name is marked unverified.
+  assert.match(html, new RegExp(`<h1>Connect <span class="target">${new URL(extra.redirect_uri || REDIRECT).host.replace(/[.[\]]/g, '\\$&')}`));
+  assert.match(html, /It calls itself "[^"]+"; apps choose their own names, so that name is unverified/);
   assert.match(html, /Sign-ups through a connector start as agent accounts; the first digest carries a button to switch/);
   const req = html.match(/name="req" value="([^"]+)"/)[1];
   const r2 = await call(env, '/oauth/authorize', form({ req, step: 'email', email: EMAIL }));

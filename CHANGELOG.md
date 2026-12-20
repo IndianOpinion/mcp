@@ -5,24 +5,91 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.3.2] - 2026-12-20
+
+Scopes are now enforced, error results follow the 2025-06-18 rule on structured results, and the fixes
+from the public repository's issues and from a source audit of December 2026 are in. Needs no REST change;
+two new origin options (`io_briefs_category_strict`, `io_today_brief_counts`, both off by default) are
+read when the origin sends what they add.
+
+### Security
+
+- OAuth scopes are enforced per tool and per resource. `news:read` covers `get_today`, `search_briefs`,
+  `get_brief` and `get_story`; `account:read` covers `get_account`, `list_topics`, `get_digest`,
+  `list_breaking`, `get_breaking_event` and the digest resource; `account:write` covers every tool that
+  changes the account. A call outside the grant is refused with `insufficient_scope` naming the scope; a
+  tool nobody classified needs `account:write`. `signup_start` and `signup_verify` need none, and a raw
+  `ioa_` bearer token keeps every scope. The server card lists the tools under each scope.
+- The consent page leads with the host the app returns to; the name the app chose for itself is cleaned,
+  cut short and marked unverified, and the page says what the requested scope allows. The name sent to the
+  origin with the sign-up is cleaned, capped and prefixed.
+- The sign-in page's CSP `form-action` names exactly the redirect target, so loopback and private-use
+  scheme redirects work; an `http://[::1]` redirect gets a page with a link, as CSP cannot name it.
+- Token endpoint: the client is checked before a replayed code or refresh token is acted on, so another
+  client holding a leaked one cannot end the grant; a replayed code also revokes the origin token; new
+  registrations are held to their registered `grant_types`; `resource` is checked; the access token's
+  audience is checked; loopback redirects accept any port (RFC 8252 7.3). A client registration is renewed
+  when used (at most once a week) instead of expiring 180 days after it was made. Records written by 0.3.1
+  keep working.
+- Request bodies are capped at 16 KB on the bytes read, with or without `Content-Length`, on `/mcp` and on
+  every OAuth POST.
+- The per-token rate limit is keyed on a hash of the whole token, so a forged token id cannot spend
+  another token's allowance.
+- CORS on `/mcp`: the preflight grants exactly the origins the request accepts (with `Vary: Origin`), no
+  longer advertises GET, and every 405 carries `Allow`.
+- An exception that is not an API answer, and a network failure reaching the API, reach the caller as a
+  fixed message; the runtime's own text goes to the log only.
+- Responses that carry the CORS headers (the discovery files, the 405 and 413 answers, the rate-limit answer and
+  the OAuth JSON endpoints) also send `X-Content-Type-Options: nosniff`, as the static assets and sign-in pages
+  already did (#23).
 
 ### Added
 
 - Listing manifests for agent directories: `.grok-plugin/plugin.json`, `.mcp.json` and `gemini-extension.json`
   point Grok, MCP clients that read `.mcp.json`, and Gemini CLI at `https://indianopinion.org/mcp`.
+- `list_breaking` takes `cursor` and answers `next_cursor`, so the whole 1 to 7 day window can be read;
+  `total_events` counts the window (with `only_would_send` it is what is known so far and `total_exact` is
+  false), and the page's own counts are labelled as the page's. The `tune_breaking` prompt pages to the end.
+- `get_today` says what its outlet count counts (#50): `outlet_count_basis` is `story` (every outlet on the
+  whole story, not a corroboration count; the default) or `brief` (the brief's verified corroboration count,
+  with the origin option `io_today_brief_counts`), with `story_outlet_count` and `stance_counts` passed
+  through. The text reads "N outlets on the story" or "corroboration: N outlets".
+- `/mcp/oauth/` is served as `/mcp/oauth`; `/mcp/v1` answers a JSON 404 that names
+  `https://indianopinion.org/mcp` instead of a WordPress page.
+- One `mcp_400` log line per 400 on `/mcp`, with the request's shape and a fixed reason class; never a
+  credential, address, header value or body content (#48).
+
+### Changed
+
+- An error result carries no `structuredContent`: every tool has an `outputSchema` for its successful answer,
+  and a client that validates `structuredContent` whenever it is present rejected the error. The details
+  (`error` code, `status`, `retry_after`, `field`, `allowed`, `scope`) are in
+  `_meta["org.indianopinion/error"]`, and the text ends with `(error: <code>)` (#43).
+- A request whose params fail the SDK's schema answers -32602 with one short line per field instead of
+  -32603 and a pretty-printed issue list (#44).
+- A JSON-RPC batch is refused with 400 and -32600 under protocol revision 2025-06-18 or later; a batch that
+  holds `initialize` is refused under every revision (#45).
+- After a refused token, a caller signed in through OAuth is told to reconnect the connector rather than to
+  set a header.
+- The search cursor's base64url helpers use `TextEncoder` and a strict `TextDecoder` instead of the deprecated
+  `escape` and `unescape`; a cursor whose bytes are not valid UTF-8 is still refused (#23).
+- `.gitignore` also ignores `*.tgz` and the `.vscode/` and `.idea/` folders (#23), and editor swap and backup files
+  (`*.swp`, `*.swo`, `*~`) (#22).
+- wrangler 4.176.0 and patched transitive dependencies; `npm audit` reports none.
 
 ### Fixed
 
-- `search_briefs` resumed with a cursor and a conflicting argument fails with `structuredContent.error`
-  `cursor_mismatch`, `status` 400 and `fields` listing every argument that conflicts, so a client can branch on
-  the code instead of reading the message (#46).
-- `search_briefs` given a cursor this server did not issue fails with `structuredContent.error` `bad_cursor`,
-  `status` 400 and `field` `cursor`, instead of an error with no code (#46).
-- `npm run dev` starts from a clean checkout: `src/index.js` no longer exports the `INSTRUCTIONS` and `ACCEPT_HELP`
-  strings (or `buildServer`), which workerd refused as entrypoints ("Incorrect type for map entry 'ACCEPT_HELP'"). A
-  test now checks that every named export of the entry module is a function, the only kind workerd accepts beside
-  the default handler (#17).
+- `search_briefs` resumed with a cursor and a conflicting argument fails with error `cursor_mismatch`,
+  `status` 400 and `fields` listing every argument that conflicts; an argument left out inherits the cursor,
+  the same value or the same instant written another way is no conflict, and neither is the sort the page
+  was answered in by default (cursors now record it). `limit` may change (#46).
+- `search_briefs` given a cursor this server did not issue fails with error `bad_cursor`, `status` 400 and
+  `field` `cursor`; every field read from a cursor is checked like its argument, and a bad one is refused
+  rather than dropped (#46).
+- `npm run dev` starts from a clean checkout: the entry module `src/index.js` exports only its handler (the
+  server and its instructions moved to `src/server.js`, the transport helpers to `src/transport.js`), as
+  workerd refused the `INSTRUCTIONS` and `ACCEPT_HELP` strings as entrypoints. A test checks every named
+  export of the entry module (#17).
 - The committed `public/agents/skill/SKILL.md` (served at `/agents/skill/SKILL.md`) can no longer drift from
   the CLI unseen: `npm run check:skill` compares it with the CLI checkout's `skill/SKILL.md` and writes nothing,
   and CI runs it before `npm run build:cli` (which overwrites the copy) against the latest CLI release instead
@@ -32,10 +99,11 @@ document; it is bumped with every deployable change. The format follows
   "The 5 top briefs by importance, published after ..." with a sort), a search by `q`, `category`, `cluster_id`,
   `min_outlets` or `updated_since` names the window next to those filters, and an empty window says no briefs
   were published in it. The disclaimer stays for a call with no filter at all (#18).
-- `search_briefs` refuses an empty or inverted window (`until` at or before `since`) with a tool error naming both
-  values, before any REST call, including when the window comes from a cursor. `since`, `until` and
-  `updated_since` must be ISO 8601 dates or times (`2026-10-02`, `2026-10-02T05:30:00Z`, an offset allowed):
-  `since: "1"` or `2026-02-30` was read leniently and forwarded raw, and is now refused the same way (#20).
+- `since`, `until` and `updated_since` must be ISO 8601 dates or times on a real calendar day and clock
+  (`2026-10-02`, `2026-10-02T05:30:00Z`, an offset allowed); the format is part of the input schema, so `since:
+  "1"` is refused there, and `2026-02-30` or `T24:00` by the tool, naming the value. An empty or inverted
+  window (`until` at or before `since`) is refused with `invalid_window` before any REST call, also when the
+  window comes from a cursor (#20).
 - The `explain_framing_gap` prompt sends a story given as a URL, article slug or post id straight to `get_brief`
   (the forms `get_brief` takes), with a search as the fallback, instead of a keyword search that matched nothing.
   Words still search first, with a hint to try other keywords when nothing matches (#21).
@@ -47,8 +115,8 @@ document; it is bumped with every deployable change. The format follows
   "2 outlets | framing: ...". Corroboration counts independent outlets and the tally counts every source with a
   framing label, so they differ when an outlet is not counted as independent, and the old wording read as a
   contradiction. Same wording in `get_brief`, `search_briefs`, `get_story`, `get_digest` and the digest resource;
-  `get_today` says "corroboration: N outlets" beside its framing summary. One outlet is "1 outlet". The number
-  shown is unchanged (#26).
+  `get_today` uses "corroboration: N outlets" for a brief's count and "N outlets on the story" for the story's.
+  One outlet is "1 outlet". The number shown is unchanged (#26).
 - `get_breaking_event` no longer fails output validation for every event with sources: its `outputSchema`
   required `sources[].url`, but the REST route gives each source as outlet and headline only. Sources (of
   `get_breaking_event` and `get_brief`) are now `{outlet, headline, url}` with every field optional and
@@ -63,17 +131,19 @@ document; it is bumped with every deployable change. The format follows
   `fields`) instead of the SDK's bare output validation error. `signup_verify` and `create_browser_link` never
   lose the token or sign-in link the API has just minted: a field of the wrong type beside it is dropped from
   `structuredContent`, and if the token or link itself has the wrong type, the error still shows it (#27).
-- OpenAPI: `BreakingEvent.sources` items are described as `{outlet, headline}` (#27).
-
-### Changed
-
-- Responses that carry the CORS headers (the discovery files, the 405 and 413 answers, the rate-limit answer and
-  the OAuth JSON endpoints) also send `X-Content-Type-Options: nosniff`, as the static assets and sign-in pages
-  already did (#23).
-- The search cursor's base64url helpers use `TextEncoder` and a strict `TextDecoder` instead of the deprecated
-  `escape` and `unescape`; a cursor whose bytes are not valid UTF-8 is still refused (#23).
-- `.gitignore` also ignores `*.tgz` and the `.vscode/` and `.idea/` folders (#23), and editor swap and backup files
-  (`*.swp`, `*.swo`, `*~`) (#22).
+- An unknown `category`: the origin's 400 `io_unknown_category` (origin option `io_briefs_category_strict`) is
+  shown with the section names it allows; from an origin that does not check it, an empty answer says
+  `category` must be a section name. An empty answer no longer suggests `get_brief`. `get_story` for an
+  unknown story number is a `not_found` error (#47).
+- `get_brief`: "1 outlet"; `id_or_url` also takes a JSON number; a `/brief/<id>/` address is read as the
+  id; another 404 page says to pass the bare id. A Breaking News event URL is no longer read as a post id:
+  with an account token it resolves to the event's brief, else the answer points to `get_breaking_event`
+  (#49).
+- Ids are capped at 12 digits in every tool, and `get_story`'s `cluster_id` at 10 digits, as the API takes
+  them.
+- OpenAPI: `BreakingEvent.sources` items are described as `{outlet, headline}` (#27); `TodayItem` documents
+  `outlet_count_basis`, `story_outlet_count` and `stance_counts`; `io_unknown_category` is in the `/briefs`
+  400 codes; the cursor parameter says how the MCP tool treats a conflicting argument (#46).
 
 ## [0.3.1] - 2026-12-15
 

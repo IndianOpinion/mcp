@@ -1,6 +1,6 @@
 {
   "name": "io-mcp",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "Indian Opinion MCP server (Cloudflare Worker): a thin adapter over the REST agent API, plus the agent discovery files",
@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.3.1",
-    "wrangler": "4.152.0"
+    "wrangler": "4.176.0"
   },
   "overrides": {
     "undici": "7.30.1"

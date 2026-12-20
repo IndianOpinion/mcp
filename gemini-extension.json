@@ -1,6 +1,6 @@
 {
   "name": "indian-opinion",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Indian news briefs synthesised from 600+ outlets, with corroboration counts and per-outlet framing.",
   "mcpServers": {
     "indian-opinion": {

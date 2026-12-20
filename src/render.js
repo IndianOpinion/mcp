@@ -79,6 +79,11 @@ export function framingText(counts) {
   return e.length ? e.map(([k, v]) => `${k} ${v}`).join(', ') : 'none recorded';
 }
 
+/** "1 outlet", "3 outlets", "? outlets". */
+export function outletsText(n) {
+  return `${n ?? '?'} outlet${n === 1 ? '' : 's'}`;
+}
+
 /**
  * The outlet count and the framing tally, labelled so they cannot be read as one number (#26).
  * Corroboration counts the independent outlets that reported the story; the tally counts every
@@ -86,7 +91,7 @@ export function framingText(counts) {
  * "corroboration: 2 outlets | framing across 3 sources: ...". The count is shown as given.
  */
 export function corroborationText(outletsCount) {
-  return `corroboration: ${outletsCount ?? '?'} outlet${outletsCount === 1 ? '' : 's'}`;
+  return `corroboration: ${outletsText(outletsCount)}`;
 }
 
 export function countsText(outletsCount, framing) {
@@ -100,7 +105,7 @@ export function compactBrief(b, api, change) {
   const m = briefMeta(b);
   const out = {
     post_id: id,
-    title: b.title,
+    title: typeof b.title === 'string' ? b.title : '(untitled)',
     url: b.url,
     md_url: b.md || b.md_url || null,
     json_url: b.json_url || `${api}/brief/${id}`,
@@ -169,14 +174,37 @@ export function b64urlDecode(str) {
   }
 }
 
+// What get_today's count means when the origin counts the whole story (IndianOpinion/mcp #50).
+export const TODAY_STORY_BASIS = 'Counts: "outlets on the story" is every outlet that reported the story when the list was built (background and dropped reports included), and the section is the story\'s. It is not the corroboration count: get_brief gives the brief\'s verified corroboration count and its own section, which can be lower or different. Cite get_brief\'s count for a brief.';
+
+/**
+ * The outlet count of one Today item, worded for its basis. "brief" is the brief's verified count
+ * and is labelled as get_brief labels it ("corroboration: N outlets", #26); "story" (also an item
+ * without a basis, as an origin without io_today_brief_counts sends it) is the whole story's count
+ * and is never called corroboration.
+ */
+export function todayCount(s) {
+  const n = s.outlets_count;
+  const basis = s.outlet_count_basis ?? 'story';
+  if (basis === 'brief') {
+    const story = s.story_outlet_count !== undefined && s.story_outlet_count !== null && s.story_outlet_count !== n ? ` (${outletsText(s.story_outlet_count)} on the story)` : '';
+    return `${corroborationText(n)}${story}`;
+  }
+  if (basis === 'story') return `${outletsText(n)} on the story`;
+  return `${outletsText(n)} (counted by ${String(basis).slice(0, 40)})`;
+}
+
 /** The ranked Today list (normToday shape) as Markdown, for get_today. */
 export function todayMarkdown(t, items) {
+  const list = items || t.items;
   const lines = [`# Today in India${t.date_label || t.date ? `, ${t.date_label || t.date}` : ''}: ranked by Indian Opinion`];
   if (t.updated) lines.push(`ranking built: ${t.updated}`);
+  if (list.some((s) => s.outlet_count_basis !== 'brief')) lines.push(TODAY_STORY_BASIS);
   if (t.lead) lines.push('', `Lead: ${t.lead}`);
-  (items || t.items).forEach((s) => {
+  list.forEach((s) => {
     lines.push('', `${s.rank}. ${s.tier ? `[${s.tier}] ` : ''}${s.title}`);
-    lines.push(`${s.category || 'Uncategorised'} | ${corroborationText(s.outlets_count)} | framing: ${s.stance_summary || 'no framing summary (one outlet, or none recorded)'}`);
+    const framing = s.stance_counts && Object.keys(s.stance_counts).length ? framingText(s.stance_counts) : (s.stance_summary || 'no framing summary (one outlet, or none recorded)');
+    lines.push(`${s.category || 'Uncategorised'} | ${todayCount(s)} | framing: ${framing}`);
     lines.push(`url: ${s.url || 'n/a'}  md_url: ${s.md_url || 'n/a'}${s.post_id ? `  get_brief id: ${s.post_id}` : ''}`);
     if (s.summary) lines.push(`summary: ${s.summary}`);
   });

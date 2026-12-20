@@ -4,7 +4,7 @@ Specification: https://modelcontextprotocol.io/specification
 
 | Setting | Value |
 |---|---|
-| Transport | Streamable HTTP (stateless; `POST` only, `GET` is `405`) |
+| Transport | Streamable HTTP (stateless; `POST` only, `GET` is `405`; no JSON-RPC batches from revision 2025-06-18) |
 | URL, public tools or bearer token | `https://indianopinion.org/mcp` |
 | URL, OAuth 2.1 | `https://indianopinion.org/mcp/oauth` |
 | Protocol versions | 2026-07-28, and the 2025 initialize handshake for older clients |
@@ -12,8 +12,8 @@ Specification: https://modelcontextprotocol.io/specification
 
 ## Choose an auth mode
 
-1. **None.** `search_briefs`, `get_brief`, `signup_start` and `signup_verify` work without
-   credentials.
+1. **None.** `get_today`, `search_briefs`, `get_brief`, `get_story`, `signup_start` and
+   `signup_verify` work without credentials.
 2. **Bearer token.** Call `signup_start` with an email, then `signup_verify` with the email and the
    6-digit code; it returns `ioa_...`, shown once. Send `Authorization: Bearer ioa_...` on every
    request to `/mcp`. The CLI does the same with `indianopinion login start` and `login verify`.
@@ -24,8 +24,16 @@ Specification: https://modelcontextprotocol.io/specification
    registration (RFC 7591) for public clients (`none`) and confidential clients
    (`client_secret_basic`, `client_secret_post`); authorization code with PKCE `S256` (required);
    `resource` indicator; refresh tokens that rotate on use (access 1 hour, refresh 30 days);
-   revocation (RFC 7009). Redirect URIs must be https, localhost or a private-use scheme. Scopes:
-   `news:read account:read account:write`.
+   revocation (RFC 7009). Redirect URIs must be https, localhost (any port) or a private-use scheme. Scopes:
+   `news:read account:read account:write`, enforced per tool (the
+   [README](../README.md#scopes) has the table). Ask for all three to use every tool; a call outside the
+   grant fails with `insufficient_scope`, and the connection has to be made again with that scope.
+
+## Errors
+
+A failed tool call has `isError: true` and no `structuredContent`. The text ends with `(error: <code>)`,
+and the details (`error`, `status`, `retry_after`, `field`, `fields`, `allowed`, `scope`) are in
+`_meta["org.indianopinion/error"]`.
 
 ## Clients that only speak stdio
 

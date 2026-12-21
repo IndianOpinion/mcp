@@ -211,8 +211,11 @@ export const OUTPUT_SCHEMAS = {
   }),
   update_preferences: z.looseObject({ ok: z.boolean().optional(), preferences: prefsSchema.optional(), next }),
   list_topics: z.looseObject({ ok: z.boolean().optional(), following: z.array(topicSchema).optional(), suggested: z.array(z.looseObject({ key: str.optional(), name: str.optional() })), next }),
+  // new_topic and stories_7d come with the origin option io_agent_follow_new_topic (IndianOpinion/mcp #39);
+  // an origin without it answers neither.
   follow_topic: z.looseObject({
     ok: z.boolean().optional(), created: z.boolean().optional(), subscription: topicSchema.optional(),
+    new_topic: z.boolean().optional(), stories_7d: num.nullable().optional(),
     ambiguous: z.boolean().optional(), options: z.array(z.looseObject({ key: str, name: str })).optional(), next,
   }),
   unfollow_topic: z.looseObject({ ok: z.boolean().optional(), removed: z.boolean().optional(), next }),
@@ -374,6 +377,8 @@ export function errorText(e, tool, auth) {
   else if (e.apiCode === UPSTREAM.paramDisabled) fix = ` The API has switched ${b.field || 'that option'} off for now; call again without it.`;
   else if (e.apiCode === UPSTREAM.badCursor) fix = ' Call again without cursor (a cursor only continues the search and sort it came from).';
   else if (e.apiCode === UPSTREAM.unknownCategory) fix = ' Call again with one of the allowed section names, or without category.';
+  else if (e.apiCode === UPSTREAM.invalidWindow) fix = ' Call again with until later than since, or without one of them.';
+  else if (e.apiCode === UPSTREAM.unknownParam) fix = ' This server sent a query parameter the API does not take: a fault on the server, not in your input. Try again later; if it persists, tell the user.';
   else if (e.status === 400 || e.status === 422) fix = ' Fix the value and call again.';
   else if (e.status === 404) fix = ` ${NOT_FOUND_HINT[tool] || 'Check the id.'}`;
   else if (e.status >= 500 || e.status === 0) fix = ' The service is unavailable; try again later.';
@@ -400,6 +405,32 @@ export function keysetCursor(b) {
   if (!b || !b.id || Number.isNaN(t)) return null;
   const d = new Date(t).toISOString().slice(0, 19).replace('T', ' ');
   return b64urlEncode({ d, i: Number(b.id) });
+}
+
+/**
+ * The text of a follow_topic answer. new_topic and stories_7d come with the origin option
+ * io_agent_follow_new_topic (IndianOpinion/mcp #39): new_topic true says this call's free text
+ * matched no topic and made one. Without the fields the text is the one 0.3.2 gave.
+ */
+export function followText(r, a = {}) {
+  const s = (r && r.subscription) || {};
+  const id = s.topic_id;
+  const n = r && typeof r.stories_7d === 'number' && Number.isFinite(r.stories_7d) ? r.stories_7d : null;
+  const stories = n === null ? '' : `${n} ${n === 1 ? 'story' : 'stories'} in the last 7 days`;
+  const tierLine = s.tier === 'instant' ? 'An email goes when a matching brief is published, up to 3 a day.' : 'It joins the daily roundup at the digest hour.';
+  if (r && r.new_topic === true) {
+    const asked = typeof a.text === 'string' && a.text.trim() ? `"${a.text.trim()}"` : 'that text';
+    const lines = [`No existing topic matched ${asked}, so a new one was made: now following ${s.name} (topic_id ${id}, ${s.tier}). ${tierLine}`];
+    if (s.state === 'pending') lines.push('The new topic is waiting for review (state pending).');
+    if (n === 0) lines.push('Warning: it has no stories in the last 7 days, so alerts may never arrive. Check the spelling, or call list_topics to pick an existing topic.');
+    else if (n !== null) lines.push(`It has ${stories}.`);
+    lines.push(`Tell the user a new topic was made. To undo it, call unfollow_topic with topic_id ${id} (that stops its alerts; the topic itself stays on the site).`);
+    return lines.join(' ');
+  }
+  const existing = r && r.new_topic === false ? ` This is an existing topic${stories ? `, with ${stories}` : ''}.` : (stories ? ` ${stories[0].toUpperCase()}${stories.slice(1)}.` : '');
+  return r && r.created
+    ? `Now following ${s.name} (topic_id ${id}, ${s.tier}). ${tierLine}${existing}`
+    : `Already following ${s.name} (topic_id ${id}); nothing changed.${existing}`;
 }
 
 /**
@@ -959,7 +990,7 @@ export function registerTools(server, ctx) {
   // 10. follow_topic
   server.registerTool('follow_topic', {
     title: 'Follow a topic',
-    description: 'Follow a topic by free text (a place, person, organisation or issue, resolved the way the site\'s Track box does), by a suggestion key (t88, g1045) or by topic_id. tier "instant" sends an email when a matching brief is published (up to 3 a day); "daily" (default) adds one roundup at the digest hour. If the text matches several topics the answer lists options: call again with the chosen key. Following a topic already followed changes nothing. Needs a token.',
+    description: 'Follow a topic by free text (a place, person, organisation or issue, resolved the way the site\'s Track box does), by a suggestion key (t88, g1045) or by topic_id. tier "instant" sends an email when a matching brief is published (up to 3 a day); "daily" (default) adds one roundup at the digest hour. If the text matches several topics the answer lists options: call again with the chosen key. Free text that matches no existing topic makes a new one: check new_topic in the answer and tell the user when it is true, with stories_7d (stories on the topic in the last 7 days; 0 means alerts may never arrive), and if it was not meant, undo it with unfollow_topic and the topic_id. When list_topics suggests a matching topic, follow its key instead of free text. Following a topic already followed changes nothing. Needs a token.',
     inputSchema: z.object({
       text: z.string().min(2).max(120).optional().describe('Free text, for example "Bengaluru metro".'),
       key: z.string().regex(/^[tg]\d+$/).optional().describe('A key from list_topics suggestions or an ambiguous answer, for example t88.'),
@@ -974,11 +1005,7 @@ export function registerTools(server, ctx) {
     const body = { ...a, tier: a.tier || 'daily' };
     try {
       const r = await client.call('POST', '/agent/topics', { auth: true, body });
-      const s = r.subscription || {};
-      const text = r.created
-        ? `Now following ${s.name} (topic_id ${s.topic_id}, ${s.tier}). ${s.tier === 'instant' ? 'An email goes when a matching brief is published, up to 3 a day.' : 'It joins the daily roundup at the digest hour.'}`
-        : `Already following ${s.name} (topic_id ${s.topic_id}); nothing changed.`;
-      return ok(text + nextLine(r.next), r);
+      return ok(followText(r, a) + nextLine(r.next), r);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'ambiguous') {
         const options = e.body.options || [];

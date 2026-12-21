@@ -20,9 +20,10 @@ The command-line client and stdio bridge is [IndianOpinion/cli](https://github.c
 Until its first npm publish, install it from GitHub: `npm i -g github:IndianOpinion/cli` (or the site
 copy, `npm i -g https://indianopinion.org/agents/cli/latest.tgz`).
 
-This source is version 0.3.2 (`VERSION` in `src/version.js`), the version `https://indianopinion.org/mcp`
-serves; [CHANGELOG.md](CHANGELOG.md) lists what changed in each version. 0.3.2 enforces OAuth scopes per
-tool and moves error details out of `structuredContent` (see [Errors](#errors)).
+This source is version 0.3.3 (`VERSION` in `src/version.js`), the version `https://indianopinion.org/mcp`
+serves; [CHANGELOG.md](CHANGELOG.md) lists what changed in each version. 0.3.3 makes `follow_topic` say
+when free text made a new topic (see [Following topics](#following-topics)); 0.3.2 enforced OAuth scopes per
+tool and moved error details out of `structuredContent` (see [Errors](#errors)).
 [server.json](server.json) is the server's entry in the MCP Registry (`org.indianopinion/news`).
 
 ## Connect
@@ -81,6 +82,17 @@ of its own: it reads `GET /briefs` with `cluster_id`.
 "corroboration: N outlets"). Brief headers elsewhere read "corroboration: N outlets | framing across M
 sources: ...".
 
+### Following topics
+
+`follow_topic` takes a suggestion `key` or `topic_id` from `list_topics`, or free text. Free text that
+matches no existing topic makes a new one (#39). The answer then has `new_topic: true` and `stories_7d`,
+the topic's stories in the last 7 days, and the text reads "No existing topic matched ..., so a new one was
+made", warns when `stories_7d` is 0 that alerts may never arrive, and gives the undo: `unfollow_topic` with
+the topic id, which stops the account's alerts for it (the topic itself stays on the site). Following an
+existing topic reads "This is an existing topic, with N stories in the last 7 days". The `watch_topic`
+prompt calls `list_topics` first and follows a matching key when there is one. An API that does not send
+the two fields gets the earlier text.
+
 ### Search cursors
 
 `search_briefs` and `list_breaking` answer `next_cursor` when there is more. To read the next page, pass
@@ -91,7 +103,10 @@ cursor's value, and `limit` may change. An argument that conflicts with the curs
 was answered in by default. To change filters or sort, call again without `cursor`. A cursor this server
 did not issue, or one with a bad field, is refused with `bad_cursor`. `since`, `until` and `updated_since`
 must be ISO 8601 dates or date-times on a real calendar day, and `until` must be later than `since`
-(`invalid_window`), also inside a cursor.
+(`invalid_window`), also inside a cursor. The REST API refuses such a window too (400 `io_invalid_window`)
+and refuses a query parameter a route does not take (400 `io_unknown_param`); the Worker sends only the
+parameters each route accepts, and either answer reaching a tool is a tool error with the code in
+`_meta["org.indianopinion/error"].code`.
 
 ## Public tools and account tools
 

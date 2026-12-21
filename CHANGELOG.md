@@ -5,6 +5,35 @@ All notable changes to the Indian Opinion MCP server (the Worker at https://indi
 document; it is bumped with every deployable change. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.3] - 2026-12-21
+
+Follows three REST changes of 21 December 2026, each behind an origin option: the follow answer says when
+free text made a new topic (`io_agent_follow_new_topic`), `/briefs` refuses an empty or inverted window
+(`io_briefs_window_check`), and `/briefs`, `/today` and `/brief/{id}` refuse unknown query parameters
+(`io_rest_unknown_params`). Works the same against an origin with all three off. Still 17 tools.
+
+### Added
+
+- `follow_topic` passes through `new_topic` and `stories_7d` (both optional in its output schema) and says
+  which case it was (#39): "No existing topic matched ..., so a new one was made" with the topic's stories
+  in the last 7 days, a warning when there are none that alerts may never arrive, and how to undo it
+  (`unfollow_topic` with the topic id; the subscription is removed, the topic itself stays). Following an
+  existing topic says so, with its count. Without the fields the text is unchanged.
+- OpenAPI: `new_topic` and `stories_7d` on the follow answer; `io_invalid_window` and `io_unknown_param`
+  among the `/briefs` 400 codes; a 400 `io_unknown_param` on `/today` and `/brief/{id}`.
+
+### Changed
+
+- The `follow_topic` description and the `watch_topic` prompt tell the model to check `new_topic` and
+  report it with `stories_7d`, and to follow a matching `list_topics` key rather than free text;
+  `watch_topic` calls `list_topics` first.
+- A REST 400 `io_invalid_window` or `io_unknown_param` is a tool error with the code in
+  `_meta["org.indianopinion/error"]` and its own advice; an unknown parameter is reported as a fault on
+  the server, since the tools' inputs are strict. The Worker sends `/briefs` only parameters the origin
+  accepts, and none to `/today` or `/brief/{id}`; a test runs every public tool against a strict origin.
+- The test stub can answer the follow fields (on by default, `followNewTopic: false` for the old shape)
+  and refuse unknown parameters and an inverted window (`briefsStrict: true`).
+
 ## [0.3.2] - 2026-12-20
 
 Scopes are now enforced, error results follow the 2025-06-18 rule on structured results, and the fixes

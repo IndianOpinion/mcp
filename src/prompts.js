@@ -31,9 +31,9 @@ export function registerPrompts(server) {
 
   server.registerPrompt('watch_topic', {
     title: 'Watch a topic',
-    description: 'Follow a topic with instant alerts and confirm what will arrive.',
+    description: 'Follow a topic with instant alerts, say whether it was an existing topic or a new one, and confirm what will arrive.',
     argsSchema: z.object({ topic: z.string().describe('A place, person, organisation or issue.') }),
-  }, ({ topic }) => msg(`Call follow_topic with text "${topic}" and tier "instant". If the answer lists options, show them and ask me which key to use, then call follow_topic with that key. Then call list_topics and tell me what is followed and that instant alerts are at most 3 emails a day.`));
+  }, ({ topic }) => msg(`Call list_topics first. If one of its followed or suggested topics is "${topic}", call follow_topic with that topic's key (or topic_id) and tier "instant"; otherwise call follow_topic with text "${topic}" and tier "instant". If the answer lists options, show them and ask me which key to use, then call follow_topic with that key. Check new_topic in the answer: when it is true, tell me that no existing topic matched, so a new one was made, give its stories_7d (stories in the last 7 days; with 0, warn me that alerts may never arrive), and offer to undo it with unfollow_topic and its topic_id. Then call list_topics and tell me what is followed and that instant alerts are at most 3 emails a day.`));
 
   server.registerPrompt('tune_breaking', {
     title: 'Tune Breaking News to a daily volume',

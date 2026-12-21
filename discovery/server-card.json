@@ -2,7 +2,7 @@
   "_status": "draft: MCP server card per SEP-2127 (not yet a standard); shape may change",
   "name": "indianopinion",
   "title": "Indian Opinion",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Indian news briefs synthesised from 600+ Indian outlets, with corroboration counts and how each outlet framed the story: today's ranked stories (get_today), search, story threads and what changed since a time, all without an account; the daily digest, topic alerts and Breaking News for agent accounts.",
   "websiteUrl": "https://indianopinion.org/",
   "documentation": "https://indianopinion.org/agents/",

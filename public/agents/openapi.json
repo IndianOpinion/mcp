@@ -3,9 +3,9 @@
  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
  "info": {
   "title": "Indian Opinion API",
-  "version": "2026-12-03",
+  "version": "2026-12-21",
   "summary": "India news briefs, today's ranked stories and the agent account API: sign-up by email code, the daily digest, topics and Breaking News.",
-  "description": "Written by hand from the agent API contract (2 October 2026, revised 19 October 2026) and the agent-path additions of 3 December 2026 (GET /today; /briefs sort, updated_since, cluster_id, view, min_outlets; record fields importance, updated and sources[].outlet_name; ETag and 304 on /briefs, /brief/{id} and /today) for models and tools. `info.version` is the date of this document; `GET /agent` answers `version` 2026-10-02, the date of the agent account contract its routes follow, which these additions did not change. operationIds equal the MCP tool names at https://indianopinion.org/mcp where a tool exists; `x-mcp-tools` lists every tool built on an operation (get_story is GET /briefs with cluster_id and sort=newest, shown oldest first). Every /agent answer has `ok` and `docs`; success answers carry `next` hints. Errors are `{ok:false, error, message, docs}` with `field`, `allowed`, `retry_after` or `attempts_left` where they apply; /briefs answers invalid parameters in the same shape (400 `invalid_field`, with `code` io_invalid_param, io_param_disabled, io_bad_cursor or, with the origin option io_briefs_category_strict on, io_unknown_category); /today answers 503 `unavailable` (code io_today_unavailable or io_today_off) with Retry-After 300. Times are ISO 8601 UTC with Z on every route, /briefs included; digest dates are India dates. Sign-up: POST /agent/start with an email, read the 6-digit code from that mailbox, POST /agent/verify; a new verified address gets the daily digest and Breaking News (at most 5 a day) until unsubscribed. POST /agent/close closes an account (deactivation, not deletion). Guide: https://indianopinion.org/agents/",
+  "description": "Written by hand from the agent API contract (2 October 2026, revised 19 October 2026) and the agent-path additions of 3 December 2026 (GET /today; /briefs sort, updated_since, cluster_id, view, min_outlets; record fields importance, updated and sources[].outlet_name; ETag and 304 on /briefs, /brief/{id} and /today), and those of 21 December 2026 (the /briefs window check, unknown query parameters refused, new_topic and stories_7d on the follow answer) for models and tools. `info.version` is the date of this document; `GET /agent` answers `version` 2026-10-02, the date of the agent account contract its routes follow, which these additions did not change. operationIds equal the MCP tool names at https://indianopinion.org/mcp where a tool exists; `x-mcp-tools` lists every tool built on an operation (get_story is GET /briefs with cluster_id and sort=newest, shown oldest first). Every /agent answer has `ok` and `docs`; success answers carry `next` hints. Errors are `{ok:false, error, message, docs}` with `field`, `allowed`, `retry_after` or `attempts_left` where they apply; /briefs answers invalid parameters in the same shape (400 `invalid_field`, with `code` io_invalid_param, io_param_disabled, io_bad_cursor, io_invalid_window for `until` at or before `since`, or, with the origin option io_briefs_category_strict on, io_unknown_category); /briefs, /today and /brief/{id} answer a query parameter they do not take with 400 `invalid_field`, `code` io_unknown_param, naming it in `field` and listing the accepted names in `allowed` (WordPress's own `_fields`, `_envelope`, `_embed`, `_jsonp`, `_method` and `rest_route` always pass); /today answers 503 `unavailable` (code io_today_unavailable or io_today_off) with Retry-After 300. Times are ISO 8601 UTC with Z on every route, /briefs included; digest dates are India dates. Sign-up: POST /agent/start with an email, read the 6-digit code from that mailbox, POST /agent/verify; a new verified address gets the daily digest and Breaking News (at most 5 a day) until unsubscribed. POST /agent/close closes an account (deactivation, not deletion). Guide: https://indianopinion.org/agents/",
   "contact": {
    "name": "Indian Opinion",
    "email": "hello@indianopinion.org",
@@ -118,6 +118,9 @@
      },
      "304": {
       "description": "Not Modified: the If-None-Match sent names the current ETag (the hash of the body). No body."
+     },
+     "400": {
+      "$ref": "#/components/responses/UnknownParam"
      },
      "429": {
       "$ref": "#/components/responses/RateLimited"
@@ -264,7 +267,7 @@
        "type": "string",
        "format": "date-time"
       },
-      "description": "Only briefs published before this ISO 8601 time, for example 2026-10-02T00:00:00Z, or a date (2026-10-02, read as 00:00 UTC). A time without a zone is UTC. URL-encode a \"+\" offset as %2B. Anything else is a 400."
+      "description": "Only briefs published before this ISO 8601 time, for example 2026-10-02T00:00:00Z, or a date (2026-10-02, read as 00:00 UTC). A time without a zone is UTC. URL-encode a \"+\" offset as %2B. Anything else is a 400. It must be later than `since` when both are sent: an equal or earlier `until` answers 400 with `code` io_invalid_window (origin option io_briefs_window_check; without it such a window answers an empty list)."
      },
      {
       "name": "sort",
@@ -368,6 +371,9 @@
      },
      "304": {
       "description": "Not Modified: the If-None-Match sent names the current ETag (the hash of the body). No body."
+     },
+     "400": {
+      "$ref": "#/components/responses/UnknownParam"
      },
      "404": {
       "$ref": "#/components/responses/NotFound"
@@ -825,7 +831,7 @@
    "post": {
     "operationId": "follow_topic",
     "summary": "Follow a topic",
-    "description": "One of topic_id, key (t<id> or g<id>) or free text. tier instant: an email when a matching brief is published, up to 3 a day; daily (default): one roundup at the digest hour. 201 when created, 200 with created false when already followed, 409 ambiguous with options (POST again with the chosen key).",
+    "description": "One of topic_id, key (t<id> or g<id>) or free text. tier instant: an email when a matching brief is published, up to 3 a day; daily (default): one roundup at the digest hour. 201 when created, 200 with created false when already followed, 409 ambiguous with options (POST again with the chosen key). Free text that matches no existing topic makes a new one: the answer then has `new_topic` true, and `stories_7d` says how many stories the topic had in the last 7 days (both fields come with the origin option io_agent_follow_new_topic). Prefer a `key` from GET /agent/topics when one fits.",
     "tags": [
      "Topics"
     ],
@@ -2640,6 +2646,15 @@
      "subscription": {
       "$ref": "#/components/schemas/Topic"
      },
+     "new_topic": {
+      "type": "boolean",
+      "description": "True when the free `text` of this call matched no existing topic and made a new one; false when the call followed a topic that already existed (by `topic_id`, `key`, or text that matched). A `g<tag id>` key for a tag no topic covers yet also makes a topic and still answers false. Tell the user when it is true; DELETE /agent/topics/{topic_id} stops its alerts (the topic itself stays). Absent when the origin option io_agent_follow_new_topic is off."
+     },
+     "stories_7d": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Stories on the topic in the last 7 days, counted as GET /agent/topics counts suggested[].stories_7d. A new topic usually has 0, and then alerts may never arrive. Absent when the origin option io_agent_follow_new_topic is off."
+     },
      "next": {
       "$ref": "#/components/schemas/Next"
      }
@@ -3427,7 +3442,7 @@
     }
    },
    "BriefsBadRequest": {
-    "description": "A query parameter is invalid, switched off, or a cursor does not fit; `field` names the parameter and `allowed` lists valid values where there is a list. `code`: io_invalid_param (an invalid value), io_param_disabled (the parameter is switched off on the origin for now; call without it), io_bad_cursor (a cursor this route did not issue, or sent with another sort), io_unknown_category (a `category` that names no section, with the section names in `allowed`; only with the origin option io_briefs_category_strict on, else an unknown category answers an empty list). `data.status` repeats 400 in the WordPress REST error shape.",
+    "description": "A query parameter is invalid, unknown or switched off, the date window is empty, or a cursor does not fit; `field` names the parameter and `allowed` lists valid values where there is a list. `code`: io_invalid_param (an invalid value), io_param_disabled (the parameter is switched off on the origin for now; call without it), io_bad_cursor (a cursor this route did not issue, or sent with another sort), io_unknown_category (a `category` that names no section, with the section names in `allowed`; only with the origin option io_briefs_category_strict on, else an unknown category answers an empty list). io_invalid_window (`until` at or before `since`, compared as instants; `field` is until and the message echoes both values; with the origin option io_briefs_window_check on, else such a window answers an empty list). io_unknown_param (a query parameter this route does not take; `field` names it and `allowed` lists the accepted names; with the origin option io_rest_unknown_params set to enforce). `data.status` repeats 400 in the WordPress REST error shape.",
     "content": {
      "application/json": {
       "schema": {
@@ -3444,7 +3459,9 @@
             "io_invalid_param",
             "io_param_disabled",
             "io_bad_cursor",
-            "io_unknown_category"
+            "io_unknown_category",
+            "io_invalid_window",
+            "io_unknown_param"
            ]
           },
           "data": {
@@ -3469,6 +3486,53 @@
         100
        ],
        "code": "io_invalid_param",
+       "data": {
+        "status": 400
+       },
+       "docs": "https://indianopinion.org/agents/"
+      }
+     }
+    }
+   },
+   "UnknownParam": {
+    "description": "A query parameter this route does not take (it takes none): `field` names it, `allowed` is empty, `code` is io_unknown_param. Only with the origin option io_rest_unknown_params set to enforce; WordPress's own `_fields`, `_envelope`, `_embed`, `_jsonp`, `_method` and `rest_route` always pass.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Error"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "code": {
+           "type": "string",
+           "const": "io_unknown_param"
+          },
+          "allowed": {
+           "type": "array",
+           "maxItems": 0
+          },
+          "data": {
+           "type": "object",
+           "properties": {
+            "status": {
+             "const": 400
+            }
+           }
+          }
+         }
+        }
+       ]
+      },
+      "example": {
+       "ok": false,
+       "error": "invalid_field",
+       "field": "lang",
+       "message": "lang is not a parameter of /io/v1/today. This route takes no query parameters.",
+       "allowed": [],
+       "code": "io_unknown_param",
        "data": {
         "status": 400
        },

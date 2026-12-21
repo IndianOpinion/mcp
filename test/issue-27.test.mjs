@@ -6,7 +6,8 @@
 // successful call that prints "undefined", except that a token or sign-in link
 // the API has minted is never lost to a shape problem elsewhere in the answer.
 // Output schemas follow public/agents/openapi.json: passed-through fields it
-// documents as optional are optional. No network.
+// documents as optional are optional. An error result carries no structuredContent
+// (#43): its details, the minted value too, are in _meta. No network.
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import worker from '../src/index.js';
-import { OUTPUT_SCHEMAS } from '../src/tools.js';
+import { OUTPUT_SCHEMAS, errorDetails } from '../src/tools.js';
 import { sourceLine } from '../src/render.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -116,7 +117,8 @@ test('#27: a REST answer without a field the tool needs is a clear error, never 
       assert.doesNotMatch(t, /undefined/, name);
       assert.match(t, new RegExp(`answered ${name} without the fields this tool needs`), name);
       for (const w of want) assert.match(t, w, name);
-      assert.equal(r.structuredContent.error, 'unexpected_response', name);
+      assert.equal(r.structuredContent, undefined, name);
+      assert.equal(errorDetails(r).error, 'unexpected_response', name);
     }
     await c.close();
   } finally { await d.close(); }
@@ -165,12 +167,13 @@ test('#27: a minted value of the wrong type is still shown, in an error that say
     assert.equal(r.isError, true);
     assert.match(textOf(r), /TOKEN .*: 123456789/);
     assert.match(textOf(r), /The token above was issued and works only once; keep it\./);
-    assert.equal(r.structuredContent.error, 'unexpected_response');
-    assert.equal(r.structuredContent.token, 123456789);
+    assert.equal(r.structuredContent, undefined);
+    assert.equal(errorDetails(r).error, 'unexpected_response');
+    assert.equal(errorDetails(r).token, 123456789);
     r = await c.callTool({ name: 'create_browser_link', arguments: {} });
     assert.equal(r.isError, true);
     assert.match(textOf(r), /The link above was issued and works only once/);
-    assert.deepEqual(r.structuredContent.browser_url, { href: 'https://indianopinion.test/browser?t=x' });
+    assert.deepEqual(errorDetails(r).browser_url, { href: 'https://indianopinion.test/browser?t=x' });
     await c.close();
   } finally { await d.close(); }
 });

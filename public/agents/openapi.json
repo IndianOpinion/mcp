@@ -5,7 +5,7 @@
   "title": "Indian Opinion API",
   "version": "2026-12-03",
   "summary": "India news briefs, today's ranked stories and the agent account API: sign-up by email code, the daily digest, topics and Breaking News.",
-  "description": "Written by hand from the agent API contract (2 October 2026, revised 19 October 2026) and the agent-path additions of 3 December 2026 (GET /today; /briefs sort, updated_since, cluster_id, view, min_outlets; record fields importance, updated and sources[].outlet_name; ETag and 304 on /briefs, /brief/{id} and /today) for models and tools. `info.version` is the date of this document; `GET /agent` answers `version` 2026-10-02, the date of the agent account contract its routes follow, which these additions did not change. operationIds equal the MCP tool names at https://indianopinion.org/mcp where a tool exists; `x-mcp-tools` lists every tool built on an operation (get_story is GET /briefs with cluster_id and sort=newest, shown oldest first). Every /agent answer has `ok` and `docs`; success answers carry `next` hints. Errors are `{ok:false, error, message, docs}` with `field`, `allowed`, `retry_after` or `attempts_left` where they apply; /briefs answers invalid parameters in the same shape (400 `invalid_field`, with `code` io_invalid_param, io_param_disabled or io_bad_cursor); /today answers 503 `unavailable` (code io_today_unavailable or io_today_off) with Retry-After 300. Times are ISO 8601 UTC with Z on every route, /briefs included; digest dates are India dates. Sign-up: POST /agent/start with an email, read the 6-digit code from that mailbox, POST /agent/verify; a new verified address gets the daily digest and Breaking News (at most 5 a day) until unsubscribed. POST /agent/close closes an account (deactivation, not deletion). Guide: https://indianopinion.org/agents/",
+  "description": "Written by hand from the agent API contract (2 October 2026, revised 19 October 2026) and the agent-path additions of 3 December 2026 (GET /today; /briefs sort, updated_since, cluster_id, view, min_outlets; record fields importance, updated and sources[].outlet_name; ETag and 304 on /briefs, /brief/{id} and /today) for models and tools. `info.version` is the date of this document; `GET /agent` answers `version` 2026-10-02, the date of the agent account contract its routes follow, which these additions did not change. operationIds equal the MCP tool names at https://indianopinion.org/mcp where a tool exists; `x-mcp-tools` lists every tool built on an operation (get_story is GET /briefs with cluster_id and sort=newest, shown oldest first). Every /agent answer has `ok` and `docs`; success answers carry `next` hints. Errors are `{ok:false, error, message, docs}` with `field`, `allowed`, `retry_after` or `attempts_left` where they apply; /briefs answers invalid parameters in the same shape (400 `invalid_field`, with `code` io_invalid_param, io_param_disabled, io_bad_cursor or, with the origin option io_briefs_category_strict on, io_unknown_category); /today answers 503 `unavailable` (code io_today_unavailable or io_today_off) with Retry-After 300. Times are ISO 8601 UTC with Z on every route, /briefs included; digest dates are India dates. Sign-up: POST /agent/start with an email, read the 6-digit code from that mailbox, POST /agent/verify; a new verified address gets the daily digest and Breaking News (at most 5 a day) until unsubscribed. POST /agent/close closes an account (deactivation, not deletion). Guide: https://indianopinion.org/agents/",
   "contact": {
    "name": "Indian Opinion",
    "email": "hello@indianopinion.org",
@@ -3019,7 +3019,7 @@
      "outlet_count": {
       "type": "integer",
       "minimum": 0,
-      "description": "Independent outlets that reported it"
+      "description": "Outlets that reported it. Without outlet_count_basis (the origin option io_today_brief_counts off) or with basis \"story\", every outlet with a stance row for the whole story, background and dropped reports included: not the brief's corroboration count. With basis \"brief\", the brief's verified corroboration count, as GET /brief/{id} gives it."
      },
      "stance_summary": {
       "type": [
@@ -3049,6 +3049,29 @@
       "type": "string",
       "format": "uri",
       "description": "GET /brief/{id} for this brief"
+     },
+     "outlet_count_basis": {
+      "type": "string",
+      "enum": [
+       "story",
+       "brief"
+      ],
+      "description": "What outlet_count counts: \"brief\" (the brief's verified corroboration count) or \"story\" (the whole story's outlets, when the brief has no verified count). Sent only with the origin option io_today_brief_counts on; absent means \"story\"."
+     },
+     "story_outlet_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The whole story's outlet count (what outlet_count is without io_today_brief_counts), which the ranking weighs. Sent only with io_today_brief_counts on."
+     },
+     "stance_counts": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "Counted outlets per framing label (the vocabulary of /brief stances[].stance), from the brief's verified coverage; null when there is none. Sent only with io_today_brief_counts on."
      }
     }
    },
@@ -3404,7 +3427,7 @@
     }
    },
    "BriefsBadRequest": {
-    "description": "A query parameter is invalid, switched off, or a cursor does not fit; `field` names the parameter and `allowed` lists valid values where there is a list. `code`: io_invalid_param (an invalid value), io_param_disabled (the parameter is switched off on the origin for now; call without it), io_bad_cursor (a cursor this route did not issue, or sent with another sort). `data.status` repeats 400 in the WordPress REST error shape.",
+    "description": "A query parameter is invalid, switched off, or a cursor does not fit; `field` names the parameter and `allowed` lists valid values where there is a list. `code`: io_invalid_param (an invalid value), io_param_disabled (the parameter is switched off on the origin for now; call without it), io_bad_cursor (a cursor this route did not issue, or sent with another sort), io_unknown_category (a `category` that names no section, with the section names in `allowed`; only with the origin option io_briefs_category_strict on, else an unknown category answers an empty list). `data.status` repeats 400 in the WordPress REST error shape.",
     "content": {
      "application/json": {
       "schema": {
@@ -3420,7 +3443,8 @@
            "enum": [
             "io_invalid_param",
             "io_param_disabled",
-            "io_bad_cursor"
+            "io_bad_cursor",
+            "io_unknown_category"
            ]
           },
           "data": {

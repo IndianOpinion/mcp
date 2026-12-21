@@ -3,6 +3,10 @@
 // in the style of the malformed-date error, and no REST call is made, also when
 // the window comes from a cursor. since, until and updated_since must be ISO 8601
 // dates or times: Date.parse alone let "1" through to the origin as it was.
+// In this server the date format is part of each tool's input schema, so a bad
+// date is refused by the schema check with the field's name; an error result keeps
+// its details in _meta (#43), and a cursor is server-issued, so any bad field in
+// one is refused as bad_cursor.
 // Worker in process against the REST stub; no network.
 
 import { test, before, after } from 'node:test';
@@ -12,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import worker from '../src/index.js';
-import { isIsoTime } from '../src/tools.js';
+import { isIsoTime, errorDetails } from '../src/tools.js';
 import { b64urlEncode } from '../src/render.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -42,25 +46,33 @@ test('#20: until earlier than or equal to since is refused before the REST call'
     const before = briefsCalls();
     const r = await c.callTool({ name: 'search_briefs', arguments: { since, until } });
     assert.ok(r.isError, `${since} .. ${until}: ${textOf(r)}`);
-    assert.equal(textOf(r), `until must be later than since; you sent since "${since}" and until "${until}". Swap them or widen the window.`);
+    assert.equal(textOf(r), `until must be later than since; you sent since "${since}" and until "${until}". Swap them or widen the window. (error: invalid_window)`);
+    assert.equal(r.structuredContent, undefined);
+    assert.deepEqual(errorDetails(r), { ok: false, error: 'invalid_window', status: 400, field: 'until' });
     assert.equal(briefsCalls(), before, 'no REST call for an impossible window');
   }
   // A real window still works, and a malformed date keeps its own message.
   let r = await c.callTool({ name: 'search_briefs', arguments: { since: '2026-10-01T00:00:00Z', until: '2026-10-03T00:00:00Z' } });
   assert.ok(!r.isError, textOf(r));
   r = await c.callTool({ name: 'search_briefs', arguments: { since: 'yesterday', until: '2026-10-03T00:00:00Z' } });
-  assert.match(textOf(r), /^since must be an ISO 8601 time/);
+  assert.match(textOf(r), /since: must be an ISO 8601 date or date-time/);
   await c.close();
 });
 
 test('#20: since, until and updated_since must be ISO 8601 dates or times, never forwarded raw', async () => {
   const c = await connect();
-  for (const [field, value] of [['since', '1'], ['until', '2026'], ['since', '2026-02-30'], ['until', '2026-10-02T24:00:00Z'], ['updated_since', '1'], ['updated_since', 'last tuesday']]) {
+  // The schema checks the shape; the handler checks the calendar day and the clock, naming the value.
+  for (const [field, value, byHandler] of [['since', '1'], ['until', '2026'], ['since', '2026-02-30', true], ['until', '2026-10-02T24:00:00Z', true], ['updated_since', '1'], ['updated_since', 'last tuesday']]) {
     const before = briefsCalls();
     const r = await c.callTool({ name: 'search_briefs', arguments: { [field]: value } });
     assert.ok(r.isError, `${field} ${value}: ${textOf(r)}`);
-    assert.equal(textOf(r), `${field} must be an ISO 8601 time such as 2026-10-02T00:00:00Z (or a date, 2026-10-02); you sent "${value}".`);
-    assert.deepEqual(r.structuredContent, { ok: false, error: 'invalid_field', field });
+    assert.equal(r.structuredContent, undefined);
+    if (byHandler) {
+      assert.match(textOf(r), new RegExp(`^${field} must be an ISO 8601 date or date-time .*; you sent "${value}"\\.`));
+      assert.deepEqual(errorDetails(r), { ok: false, error: 'invalid_field', status: 400, field });
+    } else {
+      assert.match(textOf(r), new RegExp(`${field}: must be an ISO 8601 date or date-time`));
+    }
     assert.equal(briefsCalls(), before, 'no REST call for a value that is not a date');
   }
   for (const value of ['2026-10-01', '2026-10-01T05:30', '2026-10-01T05:30:00.5+05:30']) {
@@ -74,7 +86,7 @@ test('#20: a cursor carrying an inverted window or a bad date is refused the sam
   const c = await connect();
   for (const [cur, re] of [
     [b64urlEncode({ native: 'x', s: '2026-11-10T00:00:00Z', u: '2026-11-09T00:00:00Z' }), /^until must be later than since/],
-    [b64urlEncode({ native: 'x', s: '1' }), /^since must be an ISO 8601 time/],
+    [b64urlEncode({ native: 'x', s: '1' }), /^That cursor is not one this server issued/],
   ]) {
     const before = briefsCalls();
     const r = await c.callTool({ name: 'search_briefs', arguments: { cursor: cur } });

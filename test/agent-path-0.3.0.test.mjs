@@ -9,7 +9,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import worker from '../src/index.js';
-import { TOOL_NAMES, PUBLIC_TOOLS, SEARCH_TOOLS } from '../src/tools.js';
+import { TOOL_NAMES, PUBLIC_TOOLS, SEARCH_TOOLS, errorDetails } from '../src/tools.js';
 import { normToday, briefMeta, changeSince, briefsQuery, outletNames, outletLabel, UPSTREAM } from '../src/client.js';
 import { serverCard, agentsTxt } from '../src/discovery.js';
 import { b64urlDecode } from '../src/render.js';
@@ -242,8 +242,9 @@ test('get_today: the real /today answer, in rank order, with tier, outlets, stan
   assert.equal(s.truncated, false);
   const t = textOf(r);
   assert.match(t, /^# Today in India, Thursday, 3 December 2026/);
-  assert.match(t, /1\. \[lead\] Lead story\nIndia \| corroboration: 6 outlets \| framing: mostly neutral; one critical/);
-  assert.match(t, /4\. \[useful\] Useful story\nIndia \| corroboration: 1 outlet \| framing: no framing summary/);
+  // 0.3.2 (#50): an origin without outlet_count_basis counts the whole story, and says so.
+  assert.match(t, /1\. \[lead\] Lead story\nIndia \| 6 outlets on the story \| framing: mostly neutral; one critical/);
+  assert.match(t, /4\. \[useful\] Useful story\nIndia \| 1 outlet on the story \| framing: no framing summary/);
   assert.match(t, /url: https:\/\/indianopinion\.test\/brief-503\/  md_url: .*brief-503\.md  get_brief id: 503/);
   assert.match(t, /Closing thought: Watch the fares\./);
   assert.ok(t.indexOf('Lead story') < t.indexOf('Second story'));
@@ -268,8 +269,10 @@ test('get_today: clear errors for the old origin, io_today_unavailable, io_today
   r = await c.callTool({ name: 'get_today', arguments: {} });
   assert.ok(r.isError);
   assert.match(textOf(r), /No ranked list for today has been built yet \(error: unavailable, code: io_today_unavailable\)\. Do not retry for 300 s\./);
-  assert.equal(r.structuredContent.retry_after, 300);
-  assert.equal(r.structuredContent.code, 'io_today_unavailable');
+  // 0.3.2 (#43): an error result carries no structuredContent; its details are in _meta.
+  assert.equal(r.structuredContent, undefined);
+  assert.equal(r._meta['org.indianopinion/error'].retry_after, 300);
+  assert.equal(r._meta['org.indianopinion/error'].code, 'io_today_unavailable');
   await c.close();
   c = await connect(upstream('new', { off: ['io_briefs_today_route'] }).env);
   r = await c.callTool({ name: 'get_today', arguments: {} });
@@ -397,8 +400,8 @@ test('search_briefs: a repeated default sort and equivalent filters can resume a
   const conflict = await search({ cursor, sort: 'newest' });
   assert.equal(conflict.isError, true);
   assert.match(textOf(conflict), /sort/);
-  assert.equal(conflict.structuredContent.error, 'cursor_mismatch');
-  assert.deepEqual(conflict.structuredContent.fields, ['sort']);
+  assert.equal(errorDetails(conflict).error, 'cursor_mismatch');
+  assert.deepEqual(errorDetails(conflict).fields, ['sort']);
   assert.equal(requests.length, before);
   const next = await search({ cursor, updated_since: '2026-12-02T13:00:00+01:00', sort: 'updated', limit: 2 });
   assert.ok(!next.isError, textOf(next));
@@ -435,7 +438,8 @@ test('search_briefs: updated_since uses the real update time, flags new or updat
   assert.equal(q.get('min_outlets'), '2');
   r = await c.callTool({ name: 'search_briefs', arguments: { updated_since: 'last tuesday' } });
   assert.ok(r.isError);
-  assert.match(textOf(r), /updated_since must be an ISO 8601 time/);
+  // 0.3.2: refused by the input schema (an ISO 8601 date or date-time), before the tool runs.
+  assert.match(textOf(r), /updated_since: must be an ISO 8601 date or date-time/);
   r = await c.callTool({ name: 'search_briefs', arguments: { sort: 'popular' } });
   assert.ok(r.isError, 'an unknown sort is refused');
   r = await c.callTool({ name: 'search_briefs', arguments: { cluster_id: 1e11 } });
@@ -459,7 +463,9 @@ test('search_briefs: io_bad_cursor, io_param_disabled and forged cursors give cl
     assert.match(textOf(r), /not one this server issued/);
   }
   r = await c.callTool({ name: 'search_briefs', arguments: { cursor: Buffer.from(JSON.stringify({ q: { x: 1 }, k: 'abc', so: 'evil', o: -5 })).toString('base64url') } });
-  assert.ok(!r.isError, 'wrong types in a cursor are dropped');
+  // 0.3.2: a cursor field of the wrong type is refused, not dropped (every field is checked like its argument).
+  assert.ok(r.isError, 'wrong types in a cursor are refused');
+  assert.match(textOf(r), /not one this server issued/);
   await c.close();
   c = await connect(upstream('new', { off: ['io_briefs_importance', 'io_briefs_change_feed'] }).env);
   r = await c.callTool({ name: 'search_briefs', arguments: { sort: 'importance' } });
@@ -624,7 +630,7 @@ test('instructions, prompts, the about resource and discovery name get_today fir
   assert.match(rr.contents[0].text, /## Start here\n\n- get_today/);
   await c.close();
   assert.deepEqual(serverCard().authentication.public.slice(0, 4), ['get_today', 'search_briefs', 'get_brief', 'get_story']);
-  assert.equal(serverCard().version, '0.3.1');
+  assert.equal(serverCard().version, '0.3.2');
   assert.match(agentsTxt(), /get_today/);
 });
 

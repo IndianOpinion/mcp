@@ -43,7 +43,9 @@ export function makeClient(env, { token, clientIp } = {}) {
     try {
       res = await fetchImpl(url.toString(), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
     } catch (e) {
-      throw new ApiError(0, { error: 'network', message: `Could not reach the Indian Opinion API (${e.message}).` });
+      // The runtime's own message (which can name hosts and internals) goes to the log, not the caller.
+      console.log(JSON.stringify({ t: 'upstream_network', path: url.pathname, message: String(e && e.message).slice(0, 200) }));
+      throw new ApiError(0, { error: 'network', message: 'Could not reach the Indian Opinion API.' });
     }
     const text = await res.text();
     let data = null;
@@ -94,6 +96,8 @@ export const UPSTREAM = {
   // 400 and 503 `code` values with their own handling.
   paramDisabled: 'io_param_disabled',
   badCursor: 'io_bad_cursor',
+  // An unknown category, when the origin checks it (option io_briefs_category_strict): 400 with allowed[].
+  unknownCategory: 'io_unknown_category',
   todayOff: 'io_today_off',
   todayUnavailable: 'io_today_unavailable',
 };
@@ -182,7 +186,10 @@ export function changeSince(b, t) {
  * GET /today (200), normalised:
  *   { ok, date, date_label, timezone, updated, lead, closing_thought, count,
  *     items: [ { rank, tier, title, summary, section, outlet_count, stance_summary|null,
- *               brief_id, brief_title, url, md, json } ], web, md, permalink|null, license }
+ *               brief_id, brief_title, url, md, json,
+ *               outlet_count_basis?, story_outlet_count?, stance_counts? } ], web, md, permalink|null, license }
+ * outlet_count_basis, story_outlet_count and stance_counts come with the origin option
+ * io_today_brief_counts; without them outlet_count is the story's count (basis "story").
  * stance_summary is a line of text or null (the page prints it only for two or more outlets).
  * A missing rank is the position in the list; the origin's ranks may skip numbers (an item
  * whose brief was unpublished is left out and the others keep their rank).
@@ -198,6 +205,13 @@ export function normToday(d) {
     summary: toStr(x.summary) || '',
     category: toStr(x.section),
     outlets_count: toNum(x.outlet_count),
+    // What outlet_count counts. An origin without the field sends the whole story's outlets (every
+    // outlet with a stance row for the cluster), so that is "story"; with io_today_brief_counts on
+    // it sends "brief" (the brief's verified corroboration count, as GET /brief/{id}).
+    outlet_count_basis: toStr(x.outlet_count_basis) || 'story',
+    ...(has(x, 'story_outlet_count') ? { story_outlet_count: toNum(x.story_outlet_count) } : {}),
+    ...(x.stance_counts && typeof x.stance_counts === 'object' && !Array.isArray(x.stance_counts)
+      ? { stance_counts: Object.fromEntries(Object.entries(x.stance_counts).filter(([k, v]) => toStr(k) && isNum(v))) } : {}),
     stance_summary: toStr(x.stance_summary),
     url: toStr(x.url),
     md_url: toStr(x.md),

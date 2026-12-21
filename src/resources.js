@@ -4,21 +4,24 @@
 import { ResourceTemplate, ResourceNotFoundError, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { ApiError } from './client.js';
 import { digestMarkdown } from './render.js';
-import { errorText } from './tools.js';
+import { errorText, UNEXPECTED } from './tools.js';
 
 // resources/read failures are JSON-RPC errors, never successful content (IndianOpinion/mcp #6):
 // a malformed id or date and a missing brief or digest are "resource not found" (the SDK sends
 // -32602, as the 2026-07-28 spec requires; earlier clients also accept -32002), a missing or
 // refused token is AUTH_REQUIRED, and anything else goes out as an internal error.
 export const AUTH_REQUIRED = -32001;
-function readError(uri, e, kind) {
+function readError(uri, e, kind, auth) {
   if (e instanceof ApiError) {
-    if (e.status === 404 && e.code !== 'rest_no_route') return new ResourceNotFoundError(uri, errorText(e, `resource:${kind}`));
-    if (e.status === 401 || e.status === 403) return new ProtocolError(AUTH_REQUIRED, errorText(e, `resource:${kind}`), { uri, reason: e.code });
-    if (e.status === 400) return new ProtocolError(ProtocolErrorCode.InvalidParams, errorText(e, `resource:${kind}`), { uri, reason: e.code });
-    return new ProtocolError(ProtocolErrorCode.InternalError, errorText(e, `resource:${kind}`), { uri });
+    const text = errorText(e, `resource:${kind}`, auth);
+    if (e.status === 404 && e.code !== 'rest_no_route') return new ResourceNotFoundError(uri, text);
+    if (e.status === 401 || e.status === 403) return new ProtocolError(AUTH_REQUIRED, text, { uri, reason: e.code });
+    if (e.status === 400) return new ProtocolError(ProtocolErrorCode.InvalidParams, text, { uri, reason: e.code });
+    return new ProtocolError(ProtocolErrorCode.InternalError, text, { uri });
   }
-  return new ProtocolError(ProtocolErrorCode.InternalError, `Could not read ${uri}: ${e && e.message ? e.message : String(e)}`, { uri });
+  // A fault in this server: never its message to the caller; the log has the class and message.
+  console.log(JSON.stringify({ t: 'resource_exception', kind, name: e && e.name, message: String(e && e.message).slice(0, 200) }));
+  return new ProtocolError(ProtocolErrorCode.InternalError, `Could not read ${uri}. ${UNEXPECTED}`, { uri, reason: 'internal_error' });
 }
 
 export const ABOUT = `# Indian Opinion
@@ -63,7 +66,7 @@ export function registerResources(server, ctx) {
     const id = String(vars.id || '');
     if (!/^\d{1,12}$/.test(id)) throw new ResourceNotFoundError(uri.href, `"${id}" is not a brief id: use the number of a published brief, for example indianopinion://brief/99812.`);
     let b;
-    try { b = await client.call('GET', `/brief/${id}`); } catch (e) { throw readError(uri.href, e, 'brief'); }
+    try { b = await client.call('GET', `/brief/${id}`); } catch (e) { throw readError(uri.href, e, 'brief', auth); }
     let text = `# ${b.title}\n\n${b.brief || ''}\n\nurl: ${b.url}`;
     if (b.md) {
       try {
@@ -84,7 +87,7 @@ export function registerResources(server, ctx) {
     if (date !== 'latest' && !real) throw new ResourceNotFoundError(uri.href, `"${date}" is not a digest date: use latest or an India date written YYYY-MM-DD.`);
     if (auth.kind !== 'bearer') throw new ProtocolError(AUTH_REQUIRED, 'The digest needs an agent token: call signup_start and signup_verify, then connect again with Authorization: Bearer <token>.', { uri: uri.href, reason: 'missing_token' });
     let d;
-    try { d = await client.call('GET', date === 'latest' ? '/agent/digest/latest' : `/agent/digest/${date}`, { auth: true }); } catch (e) { throw readError(uri.href, e, 'digest'); }
+    try { d = await client.call('GET', date === 'latest' ? '/agent/digest/latest' : `/agent/digest/${date}`, { auth: true }); } catch (e) { throw readError(uri.href, e, 'digest', auth); }
     return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: digestMarkdown(d) }] };
   });
 }

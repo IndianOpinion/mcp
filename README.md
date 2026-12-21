@@ -20,8 +20,9 @@ The command-line client and stdio bridge is [IndianOpinion/cli](https://github.c
 Until its first npm publish, install it from GitHub: `npm i -g github:IndianOpinion/cli` (or the site
 copy, `npm i -g https://indianopinion.org/agents/cli/latest.tgz`).
 
-This source is version 0.3.1 (`VERSION` in `src/version.js`), the version `https://indianopinion.org/mcp`
-has served since 17 December 2026; [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+This source is version 0.3.2 (`VERSION` in `src/version.js`), the version `https://indianopinion.org/mcp`
+serves; [CHANGELOG.md](CHANGELOG.md) lists what changed in each version. 0.3.2 enforces OAuth scopes per
+tool and moves error details out of `structuredContent` (see [Errors](#errors)).
 [server.json](server.json) is the server's entry in the MCP Registry (`org.indianopinion/news`).
 
 ## Connect
@@ -44,27 +45,29 @@ has served since 17 December 2026; [CHANGELOG.md](CHANGELOG.md) lists what chang
 
 Seventeen tools. Lists default to 10 items and cap at 25. Every tool sets a title, all four
 annotation hints (read-only, destructive, idempotent, open-world) and an `outputSchema` that describes
-its `structuredContent`. The server is stateless, so it advertises `listChanged: false`.
+the `structuredContent` of its successful answer. The server is stateless, so it advertises
+`listChanged: false`. The `news:read` tools need no sign-in on `/mcp`; the scope column is what an OAuth
+connection must have been granted (see [Scopes](#scopes)).
 
-| Tool | Auth | What it does |
+| Tool | Scope | What it does |
 |---|---|---|
-| `get_today` | public | Today's ranked India stories: rank, tier, outlet count, how outlets framed it, and the brief id for `get_brief` |
-| `search_briefs` | public | Search published briefs by text, category, date, story number, outlet count or change since a time, sorted by relevance, date, importance or last update. Pass the cursor alone to continue, or omit it to change filters or sort. |
-| `get_brief` | public | One brief by id, article URL or slug: published and updated times, summary, each outlet by name with its framing, and sources |
-| `get_story` | public | Every brief on one running story, oldest to newest, from a brief or its story number (`cluster_id`) |
-| `signup_start` | public | Email a 6-digit sign-in code to an address |
-| `signup_verify` | public | Exchange the email and code for an account token (`ioa_...`) |
-| `get_account` | account | The signed-in account: masked email, preferences, topics followed, recent Breaking News sends |
-| `update_preferences` | account | Change digest format and hour, and Breaking News settings |
-| `list_topics` | account | Topics the account follows |
-| `follow_topic` | account | Follow a topic, with an alert tier |
-| `unfollow_topic` | account | Stop following a topic |
-| `get_digest` | account | The latest daily digest, or the one for a date |
-| `list_breaking` | account | Recent Breaking News candidates and their scores |
-| `get_breaking_event` | account | One Breaking News event in full |
-| `unsubscribe` | account | Stop the digest, Breaking News, topic alerts or all emails |
-| `create_browser_link` | account | A one-time, 10-minute link that signs a browser in to the account page |
-| `close_account` | account | Close the account: tokens revoked, every email stopped, sign-in disabled (deactivation, not deletion) |
+| `get_today` | `news:read` | Today's ranked India stories: rank, tier, outlet count, how outlets framed it, and the brief id for `get_brief` |
+| `search_briefs` | `news:read` | Search published briefs by text, category, date, story number, outlet count or change since a time, sorted by relevance, date, importance or last update. Pass the cursor alone to continue, or omit it to change filters or sort. |
+| `get_brief` | `news:read` | One brief by id, article URL or slug: published and updated times, summary, each outlet by name with its framing, and sources |
+| `get_story` | `news:read` | Every brief on one running story, oldest to newest, from a brief or its story number (`cluster_id`) |
+| `signup_start` | none | Email a 6-digit sign-in code to an address |
+| `signup_verify` | none | Exchange the email and code for an account token (`ioa_...`) |
+| `get_account` | `account:read` | The signed-in account: masked email, preferences, topics followed, recent Breaking News sends |
+| `update_preferences` | `account:write` | Change digest format and hour, and Breaking News settings |
+| `list_topics` | `account:read` | Topics the account follows |
+| `follow_topic` | `account:write` | Follow a topic, with an alert tier |
+| `unfollow_topic` | `account:write` | Stop following a topic |
+| `get_digest` | `account:read` | The latest daily digest, or the one for a date |
+| `list_breaking` | `account:read` | Breaking News candidates of the last 1 to 7 days and their scores, paged with `cursor` |
+| `get_breaking_event` | `account:read` | One Breaking News event in full |
+| `unsubscribe` | `account:write` | Stop the digest, Breaking News, topic alerts or all emails |
+| `create_browser_link` | `account:write` | A one-time, 10-minute link that signs a browser in to the account page |
+| `close_account` | `account:write` | Close the account: tokens revoked, every email stopped, sign-in disabled (deactivation, not deletion) |
 
 Prompts: `morning_briefing`, `explain_framing_gap`, `watch_topic`, `tune_breaking`, `brief_my_human`
 (`morning_briefing` and `brief_my_human` start from `get_today`, so they work without an account).
@@ -72,6 +75,23 @@ Resources: `indianopinion://about`, `indianopinion://brief/{id}`, `indianopinion
 
 The OpenAPI `operationId` of each REST operation equals the MCP tool name. `get_story` has no operation
 of its own: it reads `GET /briefs` with `cluster_id`.
+
+`get_today` gives each item an `outlet_count_basis`: `story` (every outlet on the whole story, worded
+"N outlets on the story"; the default) or `brief` (the brief's verified corroboration count, worded
+"corroboration: N outlets"). Brief headers elsewhere read "corroboration: N outlets | framing across M
+sources: ...".
+
+### Search cursors
+
+`search_briefs` and `list_breaking` answer `next_cursor` when there is more. To read the next page, pass
+the cursor alone, or repeat the same filters and sort beside it; an argument left out inherits the
+cursor's value, and `limit` may change. An argument that conflicts with the cursor is refused with
+`cursor_mismatch` and `fields` naming every conflicting argument. Writing the same instant another way
+(`2026-10-02` and `2026-10-02T00:00:00Z`) is no conflict, and neither is repeating the sort the first page
+was answered in by default. To change filters or sort, call again without `cursor`. A cursor this server
+did not issue, or one with a bad field, is refused with `bad_cursor`. `since`, `until` and `updated_since`
+must be ISO 8601 dates or date-times on a real calendar day, and `until` must be later than `since`
+(`invalid_window`), also inside a cursor.
 
 ## Public tools and account tools
 
@@ -84,9 +104,27 @@ of its own: it reads `GET /briefs` with `cluster_id`.
   `https://indianopinion.org/mcp/oauth`. A request without a token gets `401` with
   `WWW-Authenticate: Bearer resource_metadata="https://indianopinion.org/.well-known/oauth-protected-resource/mcp/oauth"`.
   The server supports dynamic client registration (RFC 7591), the authorization code flow with PKCE
-  `S256`, rotating refresh tokens and revocation (RFC 7009). Sign-in is the same email code; the
+  `S256`, rotating refresh tokens and revocation (RFC 7009); loopback redirect URIs match on any port
+  (RFC 8252 7.3). The consent page leads with the host the app returns to, marks the name the app gave
+  itself as unverified, and says what the requested scope allows. Sign-in is the same email code; the
   connector then appears as a token labelled `oauth <client name>` on the account, where it can be
   revoked.
+
+### Scopes
+
+OAuth access tokens carry the scopes the user granted, and the server enforces them per tool and per
+resource:
+
+| Scope | Tools and resources |
+|---|---|
+| none | `signup_start`, `signup_verify`, `indianopinion://about` |
+| `news:read` | `get_today`, `search_briefs`, `get_brief`, `get_story`, `indianopinion://brief/{id}` |
+| `account:read` | `get_account`, `list_topics`, `get_digest`, `list_breaking`, `get_breaking_event`, `indianopinion://digest/{date}` |
+| `account:write` | `update_preferences`, `follow_topic`, `unfollow_topic`, `unsubscribe`, `create_browser_link`, `close_account` |
+
+A call outside the grant is refused with `insufficient_scope` naming the missing scope; the connection
+has to be reconnected with that scope. An `ioa_` bearer token has every scope. The server card lists the
+tools under each scope.
 
 Verifying a new email address switches on the daily digest and Breaking News (at most 5 a day under
 the default rule); `unsubscribe` with `all` stops both. `close_account` closes the account (with
@@ -95,11 +133,34 @@ deactivation, not deletion: the account record is kept, deactivated, under the r
 https://indianopinion.org/privacy-policy/, and erasure or reopening is by email to
 hello@indianopinion.org. Tokens are never logged; each tool call logs only the tool name, the public
 token id, the outcome, the error code and HTTP status of a failed call (a fixed code, never the message
-or the caller's arguments) and the latency.
+or the caller's arguments) and the latency. A 400 on `/mcp` logs one line with the request's shape and a
+fixed reason, never a credential, address, header value or body content.
 
-`resources/read` failures are JSON-RPC errors: a malformed id or date, or a missing brief or digest, is
-"resource not found" (-32602, as the 2026-07-28 spec requires); a missing token on
-`indianopinion://digest/{date}` is -32001.
+## Errors
+
+A failed tool call is a result with `isError: true` and no `structuredContent`: every `outputSchema`
+describes the successful answer, and a client that validates `structuredContent` whenever it is present
+would reject an error object. The text says what went wrong and what to do, and ends with
+`(error: <code>)`. The details are in `_meta["org.indianopinion/error"]`:
+
+```json
+{
+  "isError": true,
+  "content": [{ "type": "text", "text": "... (error: cursor_mismatch)" }],
+  "_meta": { "org.indianopinion/error": { "error": "cursor_mismatch", "status": 400, "fields": ["q"] } }
+}
+```
+
+Fields, when they apply: `error`, `status`, `retry_after`, `code`, `field`, `fields`, `allowed`, `scope`.
+Codes include `missing_token`, `insufficient_scope`, `rate_limited`, `bad_input`, `bad_cursor`,
+`cursor_mismatch`, `invalid_field`, `invalid_window`, `not_found`, `unexpected_response` (the REST answer
+did not have the promised shape; `fields` names the paths) and `internal_error` (the caller never sees
+the exception text), besides the REST API's own codes.
+
+Request-level problems are JSON-RPC errors: -32602 with one short line per field when params fail a
+schema, -32600 for a refused batch, -32001 for a resource that needs a token. `resources/read` failures
+are JSON-RPC errors too: a malformed id or date, or a missing brief or digest, is "resource not found"
+(-32602, as the 2026-07-28 spec requires); a missing token on `indianopinion://digest/{date}` is -32001.
 
 ## Rate limits
 
@@ -107,21 +168,22 @@ or the caller's arguments) and the latency.
 |---|---|
 | Requests to `/mcp` and `/mcp/oauth`, per IP | 120 a minute |
 | `search_briefs` and `get_story`, per IP (shared) | 20 a minute |
-| Account tool calls, per token | 60 a minute |
+| Account tool calls, per token (keyed on a hash of the whole token) | 60 a minute |
 | `/oauth/authorize` and `/oauth/register`, per IP | 30 a minute |
 | `/oauth/token` and `/oauth/revoke`, per IP | 60 a minute |
 | Sign-in codes (set by the API) | 3 an hour per address, 5 an hour per IP |
-| Request body | 16 KB (larger is `413`) |
+| Request body, on `/mcp` and every OAuth POST | 16 KB, counted on the bytes read (larger is `413`) |
 
-A limited call returns a tool error with `retry_after` in seconds. The REST API's own limits are
+A limited call returns a tool error with `retry_after` in seconds in `_meta["org.indianopinion/error"]`. The REST API's own limits are
 authoritative; the Worker's limits sit in front of them.
 
 ## Endpoints the Worker serves
 
 | Path | What |
 |---|---|
-| `/mcp` | MCP over Streamable HTTP, stateless; the 2026-07-28 revision and the 2025 initialize handshake. `GET` is `405`. 2026-07-28 has no `initialize`: a client speaks it with the `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method` headers and the `_meta` envelope on each request. An `initialize` request is the 2025 handshake, so it negotiates the newest 2025 revision (2025-11-25) even when it offers 2026-07-28 |
-| `/mcp/oauth` | The same server with OAuth required |
+| `/mcp` | MCP over Streamable HTTP, stateless; the 2026-07-28 revision and the 2025 initialize handshake. `GET` is `405` with `Allow`. 2026-07-28 has no `initialize`: a client speaks it with the `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method` headers and the `_meta` envelope on each request. An `initialize` request is the 2025 handshake, so it negotiates the newest 2025 revision (2025-11-25) even when it offers 2026-07-28. A JSON-RPC batch is refused (`400`, -32600) under revision 2025-06-18 or later, and always when it holds `initialize`; a request without `MCP-Protocol-Version` is read as 2025-03-26, so those clients keep working |
+| `/mcp/oauth` (and `/mcp/oauth/`) | The same server with OAuth required |
+| `/mcp/v1`, `/mcp/v1/*` | A JSON `404` that names `https://indianopinion.org/mcp` (registries probe it) |
 | `/.well-known/mcp/server-card.json` (also `/.well-known/mcp-server-card`, `/.well-known/mcp.json`) | MCP server card (draft, SEP-2127) |
 | `/agents.txt` | agents.txt (community draft) |
 | `/agents/openapi.json` | OpenAPI 3.1 of the REST API |
@@ -153,10 +215,12 @@ them); the test suite fails if they drift.
 
 | File | Role |
 |---|---|
-| `src/index.js` | Routing, guards, rate limits, MCP handler |
+| `src/index.js` | The entry module: routing, guards, rate limits, MCP handler. It exports only its handler, as workerd reads every named export as an entrypoint |
+| `src/server.js` | The MCP server for one request: instructions, scope checks, tools, prompts and resources |
+| `src/transport.js` | `/mcp` request and answer shapes: the 406 help, batch refusal, the 400 log line |
 | `src/tools.js`, `src/prompts.js`, `src/resources.js` | MCP tools, prompts and resources |
 | `src/client.js` | REST client |
-| `src/auth.js` | The only reader of credentials (bearer and OAuth) |
+| `src/auth.js` | The only reader of credentials (bearer and OAuth), and the scope table |
 | `src/oauth.js` | OAuth 2.1 authorization server |
 | `src/discovery.js` | Server card, agents.txt, CLI index |
 | `src/render.js` | Text rendering of briefs and digests |

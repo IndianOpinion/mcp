@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import worker from '../src/index.js';
-import { TOOL_NAMES } from '../src/tools.js';
+import { TOOL_NAMES, errorDetails } from '../src/tools.js';
 import { startStub, GOOD_TOKEN, GOOD_CODE, EMAIL } from './stub-rest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -286,20 +286,20 @@ for (const briefsNative of [false, true]) {
       assert.equal(r.isError, true, field);
       assert.match(textOf(r), new RegExp(`\\b${field}\\b`));
       assert.match(textOf(r), /without cursor/);
-      assert.equal(r.structuredContent.error, 'cursor_mismatch', field);
-      assert.equal(r.structuredContent.status, 400, field);
-      assert.deepEqual(r.structuredContent.fields, [field], field);
+      assert.equal(errorDetails(r).error, 'cursor_mismatch', field);
+      assert.equal(errorDetails(r).status, 400, field);
+      assert.deepEqual(errorDetails(r).fields, [field], field);
     }
     const several = await search({ cursor, q: 'monsoon', category: 'Politics' });
     assert.equal(several.isError, true);
-    assert.equal(several.structuredContent.error, 'cursor_mismatch');
-    assert.deepEqual(several.structuredContent.fields, ['q', 'category']);
+    assert.equal(errorDetails(several).error, 'cursor_mismatch');
+    assert.deepEqual(errorDetails(several).fields, ['q', 'category']);
     const garbage = await search({ cursor: 'not-a-cursor' });
     assert.equal(garbage.isError, true);
     assert.match(textOf(garbage), /not one this server issued/);
-    assert.equal(garbage.structuredContent.error, 'bad_cursor');
-    assert.equal(garbage.structuredContent.status, 400);
-    assert.equal(garbage.structuredContent.field, 'cursor');
+    assert.equal(errorDetails(garbage).error, 'bad_cursor');
+    assert.equal(errorDetails(garbage).status, 400);
+    assert.equal(errorDetails(garbage).field, 'cursor');
     assert.equal(origin.requests.length, before);
     const next = await search({ cursor, q: 'in', since: '2026-10-01T00:00:00Z', sort: 'newest', limit: 2 });
     assert.ok(!next.isError, textOf(next));

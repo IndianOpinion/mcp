@@ -63,7 +63,10 @@ test('#26: countsText edge cases', () => {
   assert.equal(countsText(undefined, undefined), 'corroboration: ? outlets | framing: none recorded');
   assert.match(briefListText([{ title: 'T', outlets_count: 2, framing: { a: 2, b: 1 } }], 'h'), /corroboration: 2 outlets \| framing across 3 sources: a 2, b 1/);
   assert.match(digestMarkdown({ date: 'd', stories: [{ title: 'T', outlets_count: 0, framing_labels: {} }] }), /corroboration: 0 outlets \| framing: none recorded/);
-  // get_today has a framing summary, not a tally: the count is labelled the same way, singular for one.
+  // get_today has a framing summary, not a tally: the brief's count is labelled the same way,
+  // singular for one. A count of the whole story (outlet_count_basis "story", or none given:
+  // #50) is not a corroboration count and is never labelled as one.
   assert.equal(corroborationText(1), 'corroboration: 1 outlet');
-  assert.match(todayMarkdown({ items: [] }, [{ rank: 1, title: 'T', outlets_count: 1, stance_summary: null }]), /\| corroboration: 1 outlet \| framing: no framing summary/);
+  assert.match(todayMarkdown({ items: [] }, [{ rank: 1, title: 'T', outlets_count: 1, outlet_count_basis: 'brief', stance_summary: null }]), /\| corroboration: 1 outlet \| framing: no framing summary/);
+  assert.match(todayMarkdown({ items: [] }, [{ rank: 1, title: 'T', outlets_count: 1, stance_summary: null }]), /\| 1 outlet on the story \| framing: no framing summary/);
 });

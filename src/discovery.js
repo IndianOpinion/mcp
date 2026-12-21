@@ -4,8 +4,16 @@
 // (agents-txt.com v1.0). Both are marked draft.
 
 import { VERSION, MCP_URL, DOCS, SITE, PROTOCOL_VERSIONS } from './version.js';
+import { TOOL_SCOPES } from './auth.js';
 
 export const SERVER_CARD_PATHS = ['/.well-known/mcp/server-card.json', '/.well-known/mcp-server-card', '/.well-known/mcp.json'];
+
+/** { scope: [tools] } from the table the Worker enforces (auth.js TOOL_SCOPES), so the card cannot drift. */
+function scopesByTool() {
+  const out = {};
+  for (const [tool, scope] of Object.entries(TOOL_SCOPES)) if (scope) (out[scope] ||= []).push(tool);
+  return out;
+}
 
 export function serverCard() {
   return {
@@ -21,6 +29,8 @@ export function serverCard() {
     authentication: {
       public: ['get_today', 'search_briefs', 'get_brief', 'get_story', 'signup_start', 'signup_verify'],
       account: 'Authorization: Bearer ioa_... from the signup_verify tool (after signup_start), or OAuth 2.1 at ' + MCP_URL + '/oauth (authorization code with PKCE S256, dynamic client registration, the same email-code sign-in).',
+      scopes: scopesByTool(),
+      scopes_note: 'Enforced per tool for OAuth connections; an ioa_ bearer token has every scope. signup_start and signup_verify need none.',
       oauth: { resource: MCP_URL + '/oauth', protected_resource_metadata: SITE + '/.well-known/oauth-protected-resource/mcp/oauth', authorization_server: SITE + '/.well-known/oauth-authorization-server' },
     },
     openapi: SITE + '/agents/openapi.json',

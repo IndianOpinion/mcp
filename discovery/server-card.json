@@ -2,7 +2,7 @@
   "_status": "draft: MCP server card per SEP-2127 (not yet a standard); shape may change",
   "name": "indianopinion",
   "title": "Indian Opinion",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Indian news briefs synthesised from 600+ Indian outlets, with corroboration counts and how each outlet framed the story: today's ranked stories (get_today), search, story threads and what changed since a time, all without an account; the daily digest, topic alerts and Breaking News for agent accounts.",
   "websiteUrl": "https://indianopinion.org/",
   "documentation": "https://indianopinion.org/agents/",
@@ -32,6 +32,30 @@
       "signup_verify"
     ],
     "account": "Authorization: Bearer ioa_... from the signup_verify tool (after signup_start), or OAuth 2.1 at https://indianopinion.org/mcp/oauth (authorization code with PKCE S256, dynamic client registration, the same email-code sign-in).",
+    "scopes": {
+      "news:read": [
+        "get_today",
+        "search_briefs",
+        "get_brief",
+        "get_story"
+      ],
+      "account:read": [
+        "get_account",
+        "list_topics",
+        "get_digest",
+        "list_breaking",
+        "get_breaking_event"
+      ],
+      "account:write": [
+        "update_preferences",
+        "follow_topic",
+        "unfollow_topic",
+        "unsubscribe",
+        "create_browser_link",
+        "close_account"
+      ]
+    },
+    "scopes_note": "Enforced per tool for OAuth connections; an ioa_ bearer token has every scope. signup_start and signup_verify need none.",
     "oauth": {
       "resource": "https://indianopinion.org/mcp/oauth",
       "protected_resource_metadata": "https://indianopinion.org/.well-known/oauth-protected-resource/mcp/oauth",

@@ -100,6 +100,15 @@ export const UPSTREAM = {
   unknownCategory: 'io_unknown_category',
   todayOff: 'io_today_off',
   todayUnavailable: 'io_today_unavailable',
+  // until at or before since, when the origin checks it (option io_briefs_window_check): 400 on field until.
+  invalidWindow: 'io_invalid_window',
+  // A query parameter the route does not take (option io_rest_unknown_params=enforce): 400 naming the
+  // field, with the accepted names in allowed. /today and /brief/{id} take none.
+  unknownParam: 'io_unknown_param',
+  // The query parameter names /briefs accepts under that option (io-core 85-io-reader-fixes.php
+  // io_rf_rest_accepted). Every value of briefsParams must be one of them.
+  briefsAccepted: ['q', 'category', 'since', 'until', 'updated_since', 'sort', 'view', 'cluster_id',
+    'min_outlets', 'min_importance', 'limit', 'per_page', 'page', 'cursor'],
 };
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);

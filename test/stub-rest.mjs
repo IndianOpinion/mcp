@@ -13,6 +13,16 @@
 //   briefsOversize (with briefsNative): /briefs answers one item more than the
 //   limit asked for, with the cursor after that extra item, to test that a
 //   client never drops an item between pages.
+//   briefsStrict: the origin options io_rest_unknown_params=enforce and
+//   io_briefs_window_check=1 (21 December 2026): /briefs and /brief/{id} refuse
+//   a query parameter they do not take with 400 io_unknown_param, and /briefs
+//   refuses until at or before since with 400 io_invalid_window.
+//   followNewTopic (default true, state.followNewTopic, may be changed by a
+//   test): the origin option io_agent_follow_new_topic. On, the POST
+//   /agent/topics success answer carries new_topic and stories_7d; off, it has
+//   neither. Free text that starts a known topic's name follows that topic;
+//   "ISRO" makes a new topic with 9 stories in 7 days; any other text makes a
+//   new topic with none.
 
 import http from 'node:http';
 
@@ -86,7 +96,20 @@ function event(site, id = 5531) {
   };
 }
 
-export async function startStub({ agentLive = true, briefsNative = false, briefsOversize = false } = {}) {
+// Topics the stub knows, with their stories in the last 7 days.
+const TOPICS = {
+  88: { name: 'Supreme Court of India', stories_7d: 31 },
+  412: { name: 'Bengaluru Metro', stories_7d: 12 },
+  413: { name: 'Delhi Metro', stories_7d: 4 },
+};
+// Free text that makes a new topic on a tag that already has stories (lower case -> stories in 7 days).
+const NEW_WITH_STORIES = { isro: 9 };
+// The query parameters /briefs takes (io-core io_rf_rest_accepted); /brief/{id} takes none.
+const BRIEFS_PARAMS = ['q', 'category', 'since', 'until', 'updated_since', 'sort', 'view', 'cluster_id',
+  'min_outlets', 'min_importance', 'limit', 'per_page', 'page', 'cursor'];
+const REST_RESERVED = ['_fields', '_envelope', '_embed', '_jsonp', '_method', 'rest_route'];
+
+export async function startStub({ agentLive = true, briefsNative = false, briefsOversize = false, briefsStrict = false, followNewTopic = true } = {}) {
   const requests = [];
   const state = {
     prefs: {
@@ -98,6 +121,10 @@ export async function startStub({ agentLive = true, briefsNative = false, briefs
     tokens: [{ id: '3f9c2a71b0de', label: 'prod', created_at: '2026-10-02T21:40:00Z', last_used_at: '2026-10-02T21:41:00Z', current: true }],
     closed: false,
     latest: null,
+    followNewTopic,
+    // Topics made by free text in this run: lower-case name -> { id, name, stories_7d }.
+    madeTopics: {},
+    nextTopicId: 9001,
   };
   let site = '';
 
@@ -125,6 +152,23 @@ export async function startStub({ agentLive = true, briefsNative = false, briefs
     if (p === '/agents/cli/latest.json' && state.latest) return send(200, { version: state.latest, url: `${site}/agents/cli/indianopinion-${state.latest}.tgz`, sha256: '0'.repeat(64) });
 
     // Public REST
+    if (briefsStrict && (p === '/wp-json/io/v1/briefs' || /^\/wp-json\/io\/v1\/brief\/\d+$/.test(p))) {
+      const accepted = p === '/wp-json/io/v1/briefs' ? BRIEFS_PARAMS : [];
+      const unknown = [...u.searchParams.keys()].find((k) => !accepted.includes(k) && !REST_RESERVED.includes(k));
+      if (unknown !== undefined) {
+        const route = p.slice('/wp-json'.length);
+        return send(400, { ok: false, error: 'invalid_field', field: unknown, allowed: accepted,
+          message: `${unknown} is not a parameter of ${route}.${accepted.length ? ` Accepted: ${accepted.join(', ')}.` : ' This route takes no query parameters.'}`,
+          code: 'io_unknown_param', data: { status: 400 }, docs });
+      }
+      const ws = u.searchParams.get('since');
+      const wu = u.searchParams.get('until');
+      if (ws && wu && !Number.isNaN(Date.parse(ws)) && !Number.isNaN(Date.parse(wu)) && Date.parse(wu) <= Date.parse(ws)) {
+        return send(400, { ok: false, error: 'invalid_field', field: 'until',
+          message: `until must be later than since; you sent since "${ws}" and until "${wu}". Swap them or widen the window.`,
+          code: 'io_invalid_window', data: { status: 400 }, docs });
+      }
+    }
     if (p === '/wp-json/io/v1/briefs') {
       const bad = (field, message) => send(400, { ok: false, error: 'invalid_field', field, message, code: field === 'cursor' ? 'io_bad_cursor' : 'io_invalid_param', data: { status: 400 }, docs });
       const rawLimit = u.searchParams.get('limit');
@@ -224,12 +268,32 @@ export async function startStub({ agentLive = true, briefsNative = false, briefs
       if (json?.text && /^metro$/i.test(json.text)) {
         return err(409, 'ambiguous', 'More than one topic matches; POST again with the chosen key.', { options: [{ key: 't412', name: 'Bengaluru Metro', context: 'transport' }, { key: 't413', name: 'Delhi Metro', context: 'transport' }] });
       }
-      const id = json?.topic_id || 88;
-      const existing = state.topics.find((t) => t.topic_id === id);
-      if (existing) return send(200, { ok: true, created: false, subscription: existing, docs, next: [] });
-      const sub = { topic_id: id, name: json?.text || 'Supreme Court of India', tier: json?.tier || 'daily', state: 'active', since: '2026-10-02T22:00:00Z' };
+      // Resolve to a topic: topic_id, a t<id> or g<tag id> key, or free text (a prefix of a known
+      // topic's name, a topic made earlier in this run, else a new topic).
+      let topic;
+      let newTopic = false;
+      const key = /^([tg])(\d+)$/.exec(json?.key || '');
+      if (json?.topic_id) topic = { id: json.topic_id, ...(TOPICS[json.topic_id] || { name: `Topic ${json.topic_id}`, stories_7d: 0 }) };
+      else if (key && key[1] === 't') topic = { id: Number(key[2]), ...(TOPICS[key[2]] || { name: `Topic ${key[2]}`, stories_7d: 0 }) };
+      else if (key) topic = { id: 100000 + Number(key[2]), name: key[2] === '1045' ? 'ISRO' : `Tag ${key[2]}`, stories_7d: key[2] === '1045' ? 9 : 0 };
+      else {
+        const text = String(json?.text || 'Supreme Court of India').trim();
+        const low = text.toLowerCase();
+        const known = Object.entries(TOPICS).find(([, t]) => t.name.toLowerCase().startsWith(low));
+        if (known) topic = { id: Number(known[0]), ...known[1] };
+        else if (state.madeTopics[low]) topic = state.madeTopics[low];
+        else {
+          topic = { id: state.nextTopicId++, name: text, stories_7d: NEW_WITH_STORIES[low] || 0 };
+          state.madeTopics[low] = topic;
+          newTopic = true;
+        }
+      }
+      const extra = state.followNewTopic ? { new_topic: newTopic, stories_7d: topic.stories_7d } : {};
+      const existing = state.topics.find((t) => t.topic_id === topic.id);
+      if (existing) return send(200, { ok: true, created: false, subscription: existing, ...extra, docs, next: [] });
+      const sub = { topic_id: topic.id, name: topic.name, tier: json?.tier || 'daily', state: 'active', since: '2026-10-02T22:00:00Z' };
       state.topics.push(sub);
-      return send(201, { ok: true, created: true, subscription: sub, docs, next: [{ rel: 'topics', method: 'GET', href: `${B}/topics` }, { rel: 'unfollow', method: 'DELETE', href: `${B}/unfollow` }] });
+      return send(201, { ok: true, created: true, subscription: sub, ...extra, docs, next: [{ rel: 'topics', method: 'GET', href: `${B}/topics` }, { rel: 'unfollow', method: 'DELETE', href: `${B}/unfollow` }] });
     }
     m = route.match(/^\/topics\/(\d+)$/);
     if (m && req.method === 'DELETE') {
